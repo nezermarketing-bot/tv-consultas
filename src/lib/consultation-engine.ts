@@ -1,10 +1,11 @@
 // Orquestração independente de banco (testável). O store real fica em consultation-store.server.ts.
-import { assertTransition, classifyPostOutcome, situacaoToStatus, walletActionFor, type ConsultationStatus } from "./consultation-state";
+import { assertTransition, classifyPostOutcome, situacaoToStatus, type ConsultationStatus } from "./consultation-state";
 import type { ProviderAdapter, ProviderConsultation, SubmitInput } from "./providers/types";
 
 export interface EngineStore {
   getStatus(id: string): Promise<ConsultationStatus>;
-  setStatus(id: string, status: ConsultationStatus, patch: { protocol?: string; situacao?: string; message?: string | null; httpStatus?: number | null }): Promise<void>;
+  finalize?(id: string, status: "success"|"no_records"|"failed", patch: Parameters<EngineStore["setStatus"]>[2], result?: ProviderConsultation): Promise<void>;
+  setStatus(id: string, status: ConsultationStatus, patch: { protocol?: string; situacao?: string; message?: string | null; httpStatus?: number | null; expected?: ConsultationStatus }): Promise<void>;
   saveResult(id: string, c: ProviderConsultation): Promise<void>;
   wallet(id: string, action: "settle" | "release"): Promise<void>;
   openReconciliation(id: string, reason: string): Promise<void>;
@@ -14,18 +15,25 @@ export type SubmitResult = { status: ConsultationStatus; message: string; protoc
 
 async function transition(store: EngineStore, id: string, to: ConsultationStatus, patch: Parameters<EngineStore["setStatus"]>[2]) {
   const from = await store.getStatus(id);
-  if (from === to && to === "processing") return store.setStatus(id, to, patch);
+  if (from === to && to === "processing") return store.setStatus(id, to, { ...patch, expected: from });
   assertTransition(from, to);
-  await store.setStatus(id, to, patch);
+  await store.setStatus(id, to, { ...patch, expected: from });
+}
+
+// O store de banco usa RPC atômica. O caminho separado existe apenas para stores legados/testes.
+async function finish(store: EngineStore,id:string,status:"success"|"no_records"|"failed",patch:Parameters<EngineStore["setStatus"]>[2],result?:ProviderConsultation){
+  if(store.finalize) return store.finalize(id,status,patch,result);
+  await transition(store,id,status,patch);
+  if(result&&(status==="success"||status==="no_records")) await store.saveResult(id,result);
+  await store.wallet(id,status==="failed"?"release":"settle");
 }
 
 /** Aplica um retorno do fornecedor (201 ou GET de status) a uma consulta conhecida. */
 export async function applyProviderConsultation(store: EngineStore, id: string, c: ProviderConsultation, httpStatus: number | null): Promise<ConsultationStatus> {
   const next = situacaoToStatus(c.situacao);
-  await transition(store, id, next, { protocol: c.id, situacao: c.situacao, message: c.mensagem, httpStatus });
-  if (next === "success" || next === "no_records") await store.saveResult(id, c);
-  const action = walletActionFor(next);
-  if (action !== "keep") await store.wallet(id, action);
+  const patch={ protocol: c.id, situacao: c.situacao, message: c.mensagem, httpStatus };
+  if(next==="success"||next==="no_records"||next==="failed") await finish(store,id,next,patch,c);
+  else await transition(store,id,next,patch);
   return next;
 }
 
@@ -51,14 +59,12 @@ export async function executeSubmission(adapter: ProviderAdapter, store: EngineS
     }
     case "rejected": {
       const msg = res.ok ? "Rejeitada" : res.error;
-      await transition(store, id, "failed", { message: msg, httpStatus: res.status });
-      await store.wallet(id, "release");
+      await finish(store, id, "failed", { message: msg, httpStatus: res.status });
       return { status: "failed", message: msg };
     }
     case "rate_limited": {
       const msg = res.ok ? "Limite" : res.error;
-      await transition(store, id, "failed", { message: `Limite do fornecedor atingido. ${msg}`, httpStatus: 429 });
-      await store.wallet(id, "release");
+      await finish(store, id, "failed", { message: `Limite do fornecedor atingido. ${msg}`, httpStatus: 429 });
       return { status: "failed", message: "Limite de requisições do fornecedor atingido. Aguarde antes de tentar de novo.", retryAfterSeconds: outcome.retryAfterSeconds };
     }
     case "duplicate": {
