@@ -15,7 +15,7 @@ export interface ReportInput {
 export interface ReportLogo { jpeg: Uint8Array; width: number; height: number }
 const W=595, H=842, M=43, CW=W-2*M, BOTTOM=64;
 // Converted from official site's navy-ink / gold / bone OKLCH tokens.
-const NAVY="0.0066 0.0704 0.1485", GOLD="0.7848 0.6528 0.3836", INK="0.09 0.14 0.21", GRAY="0.33 0.38 0.45", LIGHT="0.9654 0.9546 0.9327";
+const NAVY="0.0066 0.0704 0.1485", GOLD="0.7848 0.6528 0.3836", INK="0.09 0.14 0.21";
 const enc = new TextEncoder();
 const cp: Record<string, number> = {"€":128,"‚":130,"ƒ":131,"„":132,"…":133,"†":134,"‡":135,"ˆ":136,"‰":137,"Š":138,"‹":139,"Œ":140,"Ž":142,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151,"˜":152,"™":153,"š":154,"›":155,"œ":156,"ž":158,"Ÿ":159};
 function literal(s: string) {
@@ -133,27 +133,28 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     line(k,9,"F2",MUTED);line(value,11,"F1",INK);y+=6;
   }
   type Metric={label:string;value:unknown;tone?:string};
-  function metricGrid(metrics:Metric[]){
+  function metricGrid(metrics:Metric[],compact=false){
     const gap=12,w=(CW-gap)/2,pad=12;
     for(let i=0;i<metrics.length;i+=2){
       const group=metrics.slice(i,i+2);
       const info=group.map(c=>{
-        const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),15,w-2*pad,"F2");
+        const size=compact?11:15, step=compact?15:19;
+        const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
         const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
-        return {c,lbl,val,t,h:24+lbl.length*12+val.length*19+(t?16:0)};
+        return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
       });
       // Conteúdo excepcionalmente longo não é cortado nem reduzido a fonte ilegível.
       if(info.some(x=>x.h>225)){
         for(const c of group){pair(c.label,c.value);if(c.tone&&TONES[c.tone])line(TONES[c.tone]!.label,9,"F2",TONES[c.tone]!.ink);}
         continue;
       }
-      const h=Math.max(70,...info.map(x=>x.h));ensure(h+gap);
+      const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
       info.forEach((a,j)=>{
         const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);rect(x,y,3,h,a.t?.ink??GOLD);
         a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
         const vtop=y+14+a.lbl.length*12;
-        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*19,15,"F2",INK));
-        if(a.t)text(a.t.label,x+pad,vtop+a.val.length*19+2,9,"F2",a.t.ink);
+        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
+        if(a.t)text(a.t.label,x+pad,vtop+a.val.length*a.step+2,9,"F2",a.t.ink);
       });
       y+=h+gap;
     }
@@ -202,7 +203,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       const max=Math.max(...cells.map(ls=>ls.length),1);
       let at=0;
       // Mantém linhas comuns inteiras; fragmenta apenas registros maiores que a área útil.
-      if(y+max*14+14>bottom&&max*14+14<bottom-200)continued();
+      if(y+max*14+14>bottom&&max*14+14<bottom-200&&y>200)continued();
       while(at<max){
         if(y+28>bottom)continued();
         const count=Math.min(max-at,Math.max(1,Math.floor((bottom-y-14)/14)));
@@ -262,7 +263,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   if(metrics.length)metricGrid(metrics);
   if(r.score!=null&&typeof r.score==="object")pair("Detalhes do score informados pela fonte",r.score);
   section("Identificação e rastreabilidade");
-  metricGrid([{label:"Documento consultado",value:r.document},{label:"Protocolo",value:r.protocol},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose}]);
+  metricGrid([{label:"Documento consultado",value:r.document},{label:"Protocolo",value:r.protocol},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose}],true);
   pair("Titular",r.titular);pair("Produto",r.product);
   if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
   if(r.diagnostic!=null){section("Diagnóstico informado pela fonte");
