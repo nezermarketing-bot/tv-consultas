@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BrandMark } from "@/components/app/Brand";
+import { BrandLogo } from "@/components/app/Brand";
 import { EmailInput } from "@/components/app/EmailInput";
 
 export const Route = createFileRoute("/auth")({
@@ -51,18 +51,18 @@ function AuthPage() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="hidden flex-col justify-between bg-primary p-12 text-primary-foreground lg:flex">
-        <div className="flex items-center gap-3"><BrandMark className="h-10 w-10" /><span className="font-serif text-xl font-semibold">TV Consultas</span></div>
+    <div className="premium-public grid min-h-screen bg-background lg:grid-cols-[1.1fr_1fr]">
+      <div className="premium-editorial hidden flex-col justify-between border-r border-border p-12 text-foreground lg:flex">
+        <BrandLogo className="w-80" />
         <div>
-          <h1 className="text-3xl font-semibold">Acesso restrito</h1>
-          <p className="mt-3 max-w-md text-primary-foreground/75">Somente equipe interna e parceiros convidados. O acesso a dados de titulares exige finalidade legítima registrada.</p>
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[.25em] text-gold">TV Consultas · Acesso exclusivo</p><h1 className="font-serif text-5xl leading-tight">Inteligência financeira.<br/><span className="text-gold">Sua próxima decisão.</span></h1>
+          <p className="mt-3 max-w-md text-muted-foreground">Somente equipe interna e parceiros convidados. O acesso a dados de titulares exige finalidade legítima registrada.</p>
         </div>
-        <p className="text-xs text-primary-foreground/60">Ambiente de testes · nenhuma consulta é cobrada</p>
+        <p className="text-xs text-muted-foreground">Ambiente de testes · nenhuma consulta é cobrada</p>
       </div>
       <div className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3 lg:hidden"><BrandMark /><span className="font-serif text-lg font-semibold">TV Consultas</span></div>
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-2xl sm:p-10">
+          <div className="mb-8 lg:hidden"><BrandLogo className="w-full max-w-64" /></div><p className="mb-2 text-xs font-semibold uppercase tracking-[.18em] text-gold">Área restrita</p><h2 className="mb-6 font-serif text-3xl">Bem-vindo ao TV Consultas</h2>
           {sent ? (
             <div role="status" className="rounded-lg border p-6">
               <h2 className="text-lg font-semibold">Confirme seu e-mail</h2>
