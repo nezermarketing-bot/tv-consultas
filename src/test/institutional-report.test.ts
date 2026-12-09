@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { buildInstitutionalPdf, BRAND_LOGO_URL, type ReportInput } from "../lib/institutional-report";
 const input: ReportInput = {product:"BACEN / SCR",titular:"PESSOA FICTÍCIA DE TESTE",document:"***.456.789-**",protocol:"6",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições",texto:"Dados fictícios de teste."},score:null,indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40"}],tables:[{titulo:"Pendências",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null,source:"Partner Hub"};
 // Bytes sintéticos somente para validar estrutura PDF, não para verificar renderização JPEG.
@@ -32,7 +33,7 @@ describe("PDF institucional",()=>{
 
 // Regressão da incompatibilidade observada no runtime Cloudflare.
 it("busca logo com redirect manual e bloqueia redirecionamentos",()=>{
-  const source=readFileSync(new URL("../lib/consultas.functions.ts",import.meta.url),"utf8");
+  const source=readFileSync(resolve(process.cwd(), "src/lib/consultas.functions.ts"), "utf8");
   expect(source).toContain('fetch(BRAND_LOGO_URL, { redirect: "manual"');
   expect(source).toContain('response.type === "opaqueredirect"');
   expect(source).toContain('response.status >= 300 && response.status < 400');
