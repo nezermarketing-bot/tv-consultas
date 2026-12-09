@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildInstitutionalPdf, BRAND_LOGO_URL, type ReportInput } from "../lib/institutional-report";
-const input: ReportInput = {product:"BACEN / SCR",titular:"PESSOA FICTÍCIA DE TESTE",document:"***.456.789-**",protocol:"6",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições",texto:"Dados fictícios de teste."},score:null,indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40"}],tables:[{titulo:"Pendências",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null,source:"Partner Hub"};
+const input: ReportInput = {product:"BACEN / SCR",titular:"PESSOA FICTÍCIA DE TESTE",document:"***.456.789-**",protocol:"6",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições",texto:"Dados fictícios de teste."},score:null,indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40"}],tables:[{titulo:"Pendências",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null};
 // Bytes sintéticos somente para validar estrutura PDF, não para verificar renderização JPEG.
 const logo={jpeg:new Uint8Array([255,216,255,217]),width:1,height:1};
 describe("PDF institucional",()=>{
@@ -14,7 +14,9 @@ describe("PDF institucional",()=>{
     expect(pdf).toContain("TESTE-0001");
     expect(pdf).toContain("TESTE-0002");
     expect(pdf).toContain("R$ 1.850,40");
-    expect(pdf).toContain("Partner Hub");
+    expect(pdf).not.toMatch(/partner\s*hub|partner consultas|PDF original|original arquivado|Fonte dos dados/i);
+    expect(pdf).toContain("Avisos de utiliza");
+    expect(pdf).toContain("LGPD");
     expect(pdf).toContain("tvbancario.com.br");
     expect(pdf).toContain("DADOS FICT");
     expect(pdf).not.toContain("Custo fornecedor");
@@ -46,7 +48,8 @@ describe("Família premium de relatórios",()=>{
     const pdf=new TextDecoder().decode(buildInstitutionalPdf({...input,product,score:null,verdict:null,indicators:[],tables:[],diagnostic:null,status:"no_records"},logo));
     expect(pdf).toContain("THIAGO VIEIRA");
     expect(pdf).toContain("Resumo executivo");
-    expect(pdf).toContain("Nada consta no retorno da fonte");
+    expect(pdf).not.toMatch(/partner\s*hub|partner consultas|PDF original|original arquivado|Fonte dos dados/i);
+    expect(pdf).toContain("Nada consta na consulta");
     expect(pdf).not.toContain("Score informado");
     expect(pdf).not.toContain("Registros detalhados");
     expect(Number(pdf.match(/\/Count (\d+)/)?.[1])).toBeLessThanOrEqual(3);
@@ -66,5 +69,29 @@ describe("Família premium de relatórios",()=>{
     expect((pdf.match(/\(Contrato\)/g)??[]).length).toBeGreaterThan(1);
     expect(pdf).toContain("CONTRATO-89");
     expect(pdf).toContain("FIM-TEXTO");
+  });
+});
+
+describe("Avisos institucionais e paginação",()=>{
+  it("mantém título e avisos legais juntos em relatórios de tamanhos variados",()=>{
+    for(let n=0;n<=45;n++){
+      const rows=Array.from({length:n},(_,i)=>["15/03/2025","Credor fictício","REGISTRO-"+i,"R$ 1,00"]);
+      const pdf=new TextDecoder().decode(buildInstitutionalPdf({...input,tables:[{...input.tables[0]!,linhas:rows}]},logo));
+      const streams=pdf.split("\nstream\n").slice(1).map(s=>s.split("\nendstream")[0]??"");
+      const noticePage=streams.find(s=>s.includes("Avisos de utiliza"));
+      expect(noticePage).toBeDefined();
+      expect(noticePage).toContain("Documento confidencial");
+      expect(noticePage).toContain("LGPD");
+      expect(noticePage).toContain("dados fict");
+      expect(pdf).not.toMatch(/Partner Hub|PDF original|original arquivado|Fonte dos dados/i);
+      if(n>0)expect(pdf).toContain("REGISTRO-"+(n-1));
+    }
+  });
+  it("não entrega identificador comercial no payload e restringe PDF original ao administrador",()=>{
+    const server=readFileSync(resolve(process.cwd(),"src/lib/consultas.functions.ts"),"utf8");
+    const branded=server.slice(server.indexOf("export const getInstitutionalReport"),server.indexOf("export const searchReconciliation"));
+    const original=server.slice(server.indexOf("export const getPdfUrl"),server.indexOf("export const getInstitutionalReport"));
+    expect(branded).not.toMatch(/source:\s*r\.provider/);
+    expect(original).toContain('actor.role !== "admin" || !canViewResult(actor, r)');
   });
 });
