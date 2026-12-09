@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { createConsultation, type CreateResult } from "@/lib/consultas.functions
 import { listCatalog } from "@/lib/catalogo.functions";
 import { getWallets } from "@/lib/carteira.functions";
 import { FINALIDADES, formatCents, type Finalidade } from "@/lib/format";
-import { parseDocument } from "@/lib/documents";
+import { formatDocumentInput, parseDocument } from "@/lib/documents";
 import { SANDBOX_FIXTURES, isSandboxFixture } from "@/lib/sandbox-fixtures";
 import { useMe } from "@/hooks/use-me";
 import { DocumentInput } from "@/components/app/DocumentInput";
@@ -48,8 +48,8 @@ function NovaConsulta() {
   const catFn = useServerFn(listCatalog);
   const walletFn = useServerFn(getWallets);
   const create = useServerFn(createConsultation);
-  const catalog = useQuery({ queryKey: ["catalogo"], queryFn: () => catFn() });
-  const wallets = useQuery({ queryKey: ["carteira"], queryFn: () => walletFn(), enabled: me.role !== "operador" });
+  const catalog = useQuery({ queryKey: ["catalogo"], queryFn: () => catFn(), enabled: me.role !== "financeiro" });
+  const wallets = useQuery({ queryKey: ["carteira"], queryFn: () => walletFn(), enabled: me.role !== "operador" && me.role !== "financeiro" });
   const [document, setDocument] = useState("");
   const [slug, setSlug] = useState("");
   const [finalidade, setFinalidade] = useState<Finalidade>("analise_credito");
@@ -89,6 +89,7 @@ function NovaConsulta() {
   function choose(next: string) {
     setSlug(next); setDocument(""); setFinalidade("analise_credito"); setDesc(""); setAutorizacao(false); setIdemKey(crypto.randomUUID());
   }
+  if (me.role === "financeiro") return <Navigate to="/dashboard" />;
   if (catalog.isLoading) return <LoadingState />;
   if (catalog.error) return <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} />;
 
@@ -112,9 +113,9 @@ function NovaConsulta() {
         <div className="flex items-start gap-4"><div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold">{(() => { const Icon=productIcon(product.nome); return <Icon className="size-7"/>; })()}</div><div><h1 className="font-sans text-3xl font-semibold">{product.nome}</h1><p className="mt-2 max-w-3xl text-muted-foreground">{product.descricao}</p></div></div>
         <div className="rounded-2xl border bg-card p-5 sm:p-8">
           <fieldset disabled={m.isPending} className="space-y-5">
-            <DocumentInput value={document} onChange={setDocument} label={product.documentos.length===1?product.documentos[0]!.toUpperCase():"CPF ou CNPJ"}/>
+            <DocumentInput value={document} onChange={v=>{setDocument(v);setIdemKey(crypto.randomUUID());}} label={product.documentos.length===1?product.documentos[0]!.toUpperCase():"CPF ou CNPJ"}/>
             {parsed && !product.documentos.includes(parsed.type) && <p className="text-sm text-destructive">Este produto não aceita {parsed.type.toUpperCase()}.</p>}
-            <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Documentos de teste (sandbox)</summary><div className="mt-2 flex flex-wrap gap-2">{SANDBOX_FIXTURES.map(f=><Button key={f.canonical} size="sm" variant="outline" type="button" onClick={()=>setDocument(f.canonical)}>{f.label}</Button>)}</div></details>
+            <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Documentos de teste (sandbox)</summary><div className="mt-2 flex flex-wrap gap-2">{SANDBOX_FIXTURES.map(f=><Button key={f.canonical} size="sm" variant="outline" type="button" onClick={()=>setDocument(formatDocumentInput(f.canonical))}>{f.label}</Button>)}</div></details>
             {parsed && !isSandboxFixture(parsed.canonical) && <p className="text-sm text-warning">Use somente documentos fictícios de teste; produção está bloqueada.</p>}
             <div className="space-y-2"><Label>Finalidade da consulta</Label><Select value={finalidade} onValueChange={v=>setFinalidade(v as Finalidade)}><SelectTrigger aria-label="Finalidade da consulta"><SelectValue/></SelectTrigger><SelectContent>{(Object.keys(FINALIDADES) as Finalidade[]).map(k=><SelectItem key={k} value={k}>{FINALIDADES[k]}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">A finalidade informada fica registrada no histórico da consulta.</p></div>
             {finalidade==="outra"&&<div className="space-y-2"><Label htmlFor="desc">Descreva a finalidade</Label><Textarea id="desc" maxLength={200} value={desc} onChange={e=>setDesc(e.target.value)}/></div>}
