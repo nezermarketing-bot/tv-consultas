@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { buildInstitutionalPdf, BRAND_LOGO_URL, type ReportInput } from "../lib/institutional-report";
+const input: ReportInput = {product:"BACEN / SCR",titular:"PESSOA FICTÍCIA DE TESTE",document:"***.456.789-**",protocol:"6",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições",texto:"Dados fictícios de teste."},score:null,indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40"}],tables:[{titulo:"Pendências",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null,source:"Partner Hub"};
+// Bytes sintéticos somente para validar estrutura PDF, não para verificar renderização JPEG.
+const logo={jpeg:new Uint8Array([255,216,255,217]),width:1,height:1};
+describe("PDF institucional",()=>{
+  it("usa a URL de marca do site oficial e não omite informações essenciais",()=>{
+    expect(BRAND_LOGO_URL).toMatch(/^https:\/\/tvbancario\.com\.br\//);
+    const pdf=new TextDecoder().decode(buildInstitutionalPdf(input,logo));
+    expect(pdf.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdf).toContain("THIAGO VIEIRA");
+    expect(pdf).toContain("TESTE-0001");
+    expect(pdf).toContain("TESTE-0002");
+    expect(pdf).toContain("R$ 1.850,40");
+    expect(pdf).toContain("Partner Hub");
+    expect(pdf).toContain("tvbancario.com.br");
+    expect(pdf).toContain("DADOS FICT");
+    expect(pdf).not.toContain("Custo fornecedor");
+  });
+  it("pagina resultados extensos e mantém os registros finais",()=>{
+    const rows=Array.from({length:180},(_,i)=>["15/03/2025","Credor fictício","REGISTRO-"+i,"R$ 1,00"]);
+    const bytes=buildInstitutionalPdf({...input,tables:[{...input.tables[0]!,linhas:rows}]},logo);
+    const pdf=new TextDecoder().decode(bytes);
+    expect(pdf).toContain("REGISTRO-179");
+    expect(Number(pdf.match(/\/Count (\d+)/)?.[1])).toBeGreaterThan(4);
+    const offset=Number(pdf.match(/startxref\n(\d+)/)?.[1]);
+    expect(new TextDecoder().decode(bytes.slice(offset,offset+4))).toBe("xref");
+  });
+  it("não emite documento sem logo",()=>{expect(()=>buildInstitutionalPdf(input,{...logo,jpeg:new Uint8Array()})).toThrow();});
+});
