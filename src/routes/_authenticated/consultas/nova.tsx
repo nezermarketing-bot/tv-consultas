@@ -1,136 +1,130 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertTriangle, Gauge, ShieldCheck, FileSearch, Landmark, Wallet, Plus, Scale, ChartNoAxesCombined, Building2 } from "lucide-react";
 import { createConsultation, type CreateResult } from "@/lib/consultas.functions";
-import { listCustomers } from "@/lib/clientes.functions";
 import { listCatalog } from "@/lib/catalogo.functions";
+import { getWallets } from "@/lib/carteira.functions";
 import { FINALIDADES, formatCents, type Finalidade } from "@/lib/format";
+import { parseDocument } from "@/lib/documents";
+import { SANDBOX_FIXTURES, isSandboxFixture } from "@/lib/sandbox-fixtures";
+import { useMe } from "@/hooks/use-me";
+import { DocumentInput } from "@/components/app/DocumentInput";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { EmptyState, ErrorState, LoadingState, PageHeader, SandboxBadge } from "@/components/app/States";
+import { EmptyState, ErrorState, LoadingState, SandboxBadge } from "@/components/app/States";
 
 export const Route = createFileRoute("/_authenticated/consultas/nova")({
-  head: () => ({ meta: [{ title: "Nova consulta — TV Consultas" }, { name: "description", content: "Solicitar nova consulta." }, { property: "og:title", content: "Nova consulta — TV Consultas" }, { property: "og:description", content: "Solicitar nova consulta." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Central de Consultas — TV Consultas" }, { name: "description", content: "Escolha a consulta e informe o documento." }] }),
   component: NovaConsulta,
 });
 
+function productIcon(name: string) {
+  const n = name.toLowerCase();
+  if (/bacen|scr/.test(n)) return Landmark;
+  if (/processo/.test(n)) return Scale;
+  if (/rating|score|diagnóstico/.test(n)) return Gauge;
+  if (/cadin/.test(n)) return Building2;
+  if (/boa vista/.test(n)) return ChartNoAxesCombined;
+  if (/spc|serasa|quod/.test(n)) return ShieldCheck;
+  return FileSearch;
+}
+const order = ["diagnóstico nacional", "spc/serasa", "serasa", "boa vista", "cenprot", "rating", "processos judiciais", "cadin", "bacen", "dívidas multi", "quod"];
+function rank(name: string) {
+  const i = order.findIndex(x => name.toLowerCase().startsWith(x));
+  return i < 0 ? order.length : i;
+}
+
 function NovaConsulta() {
   const navigate = useNavigate();
-  const cFn = useServerFn(listCustomers);
+  const qc = useQueryClient();
+  const me = useMe();
   const catFn = useServerFn(listCatalog);
+  const walletFn = useServerFn(getWallets);
   const create = useServerFn(createConsultation);
-  const customers = useQuery({ queryKey: ["clientes", ""], queryFn: () => cFn({ data: {} }) });
   const catalog = useQuery({ queryKey: ["catalogo"], queryFn: () => catFn() });
-  const [customerId, setCustomerId] = useState("");
+  const wallets = useQuery({ queryKey: ["carteira"], queryFn: () => walletFn(), enabled: me.role !== "operador" });
+  const [document, setDocument] = useState("");
   const [slug, setSlug] = useState("");
-  const [finalidade, setFinalidade] = useState<Finalidade | "">("");
+  const [finalidade, setFinalidade] = useState<Finalidade>("analise_credito");
   const [desc, setDesc] = useState("");
   const [autorizacao, setAutorizacao] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reconsulta, setReconsulta] = useState<string | null>(null);
-  // Uma chave por intenção: repetir o clique não gera nova cobrança.
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
-
-  const customer = customers.data?.find((c) => c.id === customerId);
-  const products = useMemo(() => (catalog.data ?? []).filter((p) => p.active && (!customer || p.documentos.includes(customer.document_type))), [catalog.data, customer]);
-  const product = products.find((p) => p.slug === slug);
-  const purposes = customer?.activePurposes ?? [];
-  const ready = customer && product && finalidade && product.sale_price_cents != null && purposes.includes(finalidade) && (finalidade !== "outra" || desc.trim().length > 0) && (!product.pede_autorizacao || autorizacao);
-
+  const sending = useRef(false);
+  const products = [...(catalog.data ?? [])].sort((a,b) => rank(a.nome)-rank(b.nome) || a.nome.localeCompare(b.nome,"pt-BR"));
+  const product = products.find(p => p.slug === slug);
+  const parsed = parseDocument(document);
+  const wallet = wallets.data?.wallets.find(w => w.environment === "test" && w.partner_account_id === (me.role === "parceiro" ? me.partnerAccountId : null));
+  const saldo = wallet ? Number(wallet.balance_cents)-Number(wallet.reserved_cents) : null;
+  const ready = Boolean(parsed && isSandboxFixture(parsed.canonical) && product?.active && product.sale_price_cents != null && product.documentos.includes(parsed.type) && (finalidade !== "outra" || desc.trim()) && (!product.pede_autorizacao || autorizacao) && (saldo === null || saldo >= product.sale_price_cents));
   const m = useMutation({
-    mutationFn: (confirmReconsulta: boolean) => create({ data: { idempotencyKey: idemKey, customerId, productSlug: slug, finalidade: finalidade as Finalidade, ...(finalidade === "outra" ? { finalidadeDescricao: desc.trim() } : {}), autorizacaoConfirmada: autorizacao, confirmCharge: true, confirmReconsulta } }),
+    mutationFn: (confirmReconsulta: boolean) => {
+      if (!product || product.sale_price_cents === null || !parsed || !ready) throw new Error("Confira documento, preço e finalidade.");
+      return create({ data: { idempotencyKey: idemKey, document: parsed.canonical, productSlug: product.slug, expectedPriceCents: product.sale_price_cents, finalidade, ...(finalidade === "outra" ? { finalidadeDescricao: desc.trim() } : {}), autorizacaoConfirmada: autorizacao, confirmCharge: true, confirmReconsulta } });
+    },
     onSuccess: (r: CreateResult) => {
       if (r.kind === "needs_reconsulta_confirm") { setReconsulta(r.message); return; }
-      if (r.kind === "error") { toast.error(r.message); setIdemKey(crypto.randomUUID()); return; }
+      if (r.kind === "error") { toast.error(r.message); setIdemKey(crypto.randomUUID()); qc.invalidateQueries({queryKey:["catalogo"]}); qc.invalidateQueries({queryKey:["carteira"]}); return; }
+      qc.invalidateQueries({queryKey:["carteira"]});
+      qc.invalidateQueries({queryKey:["dashboard"]});
       toast.success(r.message);
       navigate({ to: "/consultas/$id", params: { id: r.id } });
     },
-    onError: (e) => toast.error(e.message),
+    onError: () => toast.error("Não foi possível confirmar a resposta. Tente novamente com a mesma solicitação ou consulte o histórico."),
+    onSettled: () => { sending.current = false; },
   });
-
-  if (customers.isLoading || catalog.isLoading) return <LoadingState />;
-  if (customers.error || catalog.error) return <ErrorState error={customers.error ?? catalog.error} />;
+  function submit(repeat: boolean) {
+    if (sending.current || !ready) return;
+    sending.current = true;
+    m.mutate(repeat);
+  }
+  function choose(next: string) {
+    setSlug(next); setDocument(""); setFinalidade("analise_credito"); setDesc(""); setAutorizacao(false); setIdemKey(crypto.randomUUID());
+  }
+  if (catalog.isLoading) return <LoadingState />;
+  if (catalog.error) return <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} />;
 
   return (
-    <>
-      <PageHeader title="Nova consulta" description="Escolha um cliente com autorização ativa, o produto e a finalidade." actions={<SandboxBadge />} />
-      {!customers.data?.length ? (
-        <EmptyState title="Nenhum cliente autorizado" description="Cadastre um cliente com vínculo e autorização antes de consultar." action={<Button asChild><Link to="/clientes">Cadastrar cliente</Link></Button>} />
-      ) : !catalog.data?.length ? (
-        <EmptyState title="Catálogo vazio" description="O administrador precisa sincronizar o catálogo do fornecedor." action={<Button asChild variant="outline"><Link to="/catalogo">Ver catálogo</Link></Button>} />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardContent className="space-y-5 p-6">
-              <div className="space-y-1.5">
-                <Label>Cliente autorizado</Label>
-                <Select value={customerId} onValueChange={(v) => { setCustomerId(v); setSlug(""); setFinalidade(""); }}>
-                  <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione o cliente" /></SelectTrigger>
-                  <SelectContent>{customers.data.map((c) => <SelectItem key={c.id} value={c.id}>{c.name} · {c.document_masked}</SelectItem>)}</SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">Não encontrou? <Link to="/clientes" className="underline">Cadastre com vínculo e autorização</Link>.</p>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Produto</Label>
-                <Select value={slug} onValueChange={setSlug} disabled={!customer}>
-                  <SelectTrigger aria-label="Produto"><SelectValue placeholder={customer ? "Selecione o produto" : "Escolha o cliente primeiro"} /></SelectTrigger>
-                  <SelectContent>{products.map((p) => <SelectItem key={p.slug} value={p.slug} disabled={p.sale_price_cents == null}>{p.nome}{p.sale_price_cents == null ? " (sem preço configurado)" : ` · ${formatCents(p.sale_price_cents)}`}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Finalidade</Label>
-                <Select value={finalidade} onValueChange={(v) => setFinalidade(v as Finalidade)} disabled={!customer}>
-                  <SelectTrigger aria-label="Finalidade"><SelectValue placeholder="Selecione a finalidade" /></SelectTrigger>
-                  <SelectContent>{(Object.keys(FINALIDADES) as Finalidade[]).map((k) => <SelectItem key={k} value={k} disabled={!purposes.includes(k)}>{FINALIDADES[k]}{!purposes.includes(k) ? " (sem autorização)" : ""}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-              {finalidade === "outra" && (
-                <div className="space-y-1.5"><Label htmlFor="desc">Descreva a finalidade</Label><Textarea id="desc" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} /><p className="text-xs text-muted-foreground">{desc.length}/200</p></div>
-              )}
-              {product?.pede_autorizacao && (
-                <label className="flex items-start gap-3 rounded-md border border-gold/50 bg-accent/50 p-3 text-sm">
-                  <Checkbox checked={autorizacao} onCheckedChange={(v) => setAutorizacao(v === true)} className="mt-0.5" />
-                  <span>Confirmo que o titular autorizou expressamente esta consulta e que a evidência está registrada no cadastro.</span>
-                </label>
-              )}
-            </CardContent>
-          </Card>
-          <Card className="h-fit">
-            <CardHeader><CardTitle className="text-base">Resumo e cobrança</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="flex justify-between"><span className="text-muted-foreground">Preço</span><span className="text-lg font-semibold">{product ? formatCents(product.sale_price_cents) : "—"}</span></div>
-              <p className="text-xs text-muted-foreground">Sandbox: valor debitado apenas da carteira fictícia de teste. Nenhum dinheiro real é movimentado.</p>
-              <Button className="w-full" disabled={!ready || m.isPending} onClick={() => setConfirmOpen(true)}>{m.isPending ? "Enviando…" : "Revisar e confirmar"}</Button>
-            </CardContent>
-          </Card>
+    <div className="space-y-7">
+      {!product ? <>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="font-sans text-3xl font-semibold tracking-tight">Central de Consultas</h1><p className="mt-1 text-muted-foreground">Escolha a consulta. O valor só sai do seu saldo depois que você confirmar.</p></div><SandboxBadge /></div>
+        {me.role !== "operador" && <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5"><div className="flex items-center gap-4"><span className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold"><Wallet className="size-5" /></span><div><p className="text-sm text-muted-foreground">Seu saldo de teste</p><p className="text-2xl font-semibold">{wallets.isLoading ? "Carregando…" : saldo === null ? "Indisponível" : formatCents(saldo)}</p></div></div><Button asChild className="bg-gold text-gold-foreground hover:bg-gold/90"><Link to="/carteira"><Plus className="size-4" /> Carteira / créditos</Link></Button></div>}
+        {!products.length ? <EmptyState title="Catálogo vazio" description="Aguardando sincronização dos produtos do fornecedor." action={me.role==="admin"?<Button asChild><Link to="/catalogo">Sincronizar catálogo</Link></Button>:undefined}/> :
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {products.map(p => { const Icon = productIcon(p.nome); const available=p.active&&p.sale_price_cents!=null; return (
+              <article key={p.id} className="flex min-h-52 flex-col rounded-2xl border bg-card p-5 transition-colors hover:border-gold/60">
+                <div className="flex items-start justify-between gap-2"><span className="rounded-xl border border-gold/30 bg-gold/10 p-2.5 text-gold"><Icon className="size-5" /></span><span className={available?"rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-xs text-success":"rounded-full border px-2 py-0.5 text-xs text-muted-foreground"}>{available?"Disponível":p.active?"Sem preço":"Indisponível"}</span></div>
+                <h2 className="mt-4 font-sans text-lg font-semibold">{p.nome}</h2><p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">{p.descricao || p.documentos.join(" / ").toUpperCase()}</p>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2"><span className="text-xl font-bold text-gold">{p.sale_price_cents==null?"—":formatCents(p.sale_price_cents)}</span><Button className="bg-gold text-gold-foreground hover:bg-gold/90" disabled={!available} onClick={()=>choose(p.slug)}>Consultar <ArrowRight className="size-4"/></Button></div>
+              </article>);
+            })}
+          </div>}
+      </> : <>
+        <Button variant="ghost" className="-ml-3 text-muted-foreground" disabled={m.isPending} onClick={()=>choose("")}><ArrowLeft className="size-4"/>Central de Consultas</Button>
+        <div className="flex items-start gap-4"><div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold">{(() => { const Icon=productIcon(product.nome); return <Icon className="size-7"/>; })()}</div><div><h1 className="font-sans text-3xl font-semibold">{product.nome}</h1><p className="mt-2 max-w-3xl text-muted-foreground">{product.descricao}</p></div></div>
+        <div className="rounded-2xl border bg-card p-5 sm:p-8">
+          <fieldset disabled={m.isPending} className="space-y-5">
+            <DocumentInput value={document} onChange={setDocument} label={product.documentos.length===1?product.documentos[0]!.toUpperCase():"CPF ou CNPJ"}/>
+            {parsed && !product.documentos.includes(parsed.type) && <p className="text-sm text-destructive">Este produto não aceita {parsed.type.toUpperCase()}.</p>}
+            <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Documentos de teste (sandbox)</summary><div className="mt-2 flex flex-wrap gap-2">{SANDBOX_FIXTURES.map(f=><Button key={f.canonical} size="sm" variant="outline" type="button" onClick={()=>setDocument(f.canonical)}>{f.label}</Button>)}</div></details>
+            {parsed && !isSandboxFixture(parsed.canonical) && <p className="text-sm text-warning">Use somente documentos fictícios de teste; produção está bloqueada.</p>}
+            <div className="space-y-2"><Label>Finalidade da consulta</Label><Select value={finalidade} onValueChange={v=>setFinalidade(v as Finalidade)}><SelectTrigger aria-label="Finalidade da consulta"><SelectValue/></SelectTrigger><SelectContent>{(Object.keys(FINALIDADES) as Finalidade[]).map(k=><SelectItem key={k} value={k}>{FINALIDADES[k]}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">A finalidade informada fica registrada no histórico da consulta.</p></div>
+            {finalidade==="outra"&&<div className="space-y-2"><Label htmlFor="desc">Descreva a finalidade</Label><Textarea id="desc" maxLength={200} value={desc} onChange={e=>setDesc(e.target.value)}/></div>}
+            {product.pede_autorizacao&&<label className="flex items-start gap-3 text-sm"><Checkbox checked={autorizacao} onCheckedChange={v=>setAutorizacao(v===true)}/><span>Confirmo a autorização exigida para esta consulta de teste.</span></label>}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5"><div><span className="text-muted-foreground">Valor: </span><strong className="text-2xl text-gold">{formatCents(product.sale_price_cents)}</strong>{saldo!==null&&product.sale_price_cents!==null&&saldo<product.sale_price_cents&&<p className="text-sm text-destructive">Saldo insuficiente.</p>}</div><Button size="lg" className="bg-gold text-gold-foreground hover:bg-gold/90" disabled={!ready||m.isPending} onClick={()=>setConfirmOpen(true)}>{m.isPending?"Enviando…":"Continuar"}</Button></div>
+          </fieldset>
         </div>
-      )}
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar cobrança</AlertDialogTitle>
-            <AlertDialogDescription>Será reservado {formatCents(product?.sale_price_cents)} na carteira de teste para consultar “{product?.nome}” de {customer?.name} ({customer?.document_masked}). Finalidade: {finalidade ? FINALIDADES[finalidade] : ""}.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => m.mutate(false)}>Confirmo a cobrança</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog open={reconsulta !== null} onOpenChange={(o) => !o && setReconsulta(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-warning" />Reconsulta cobrada</AlertDialogTitle>
-            <AlertDialogDescription>{reconsulta} Deseja confirmar uma nova cobrança?</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Não consultar</AlertDialogCancel><AlertDialogAction onClick={() => { setReconsulta(null); m.mutate(true); }}>Sim, cobrar novamente</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+      </>}
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Confirmar consulta</AlertDialogTitle><AlertDialogDescription>{product?.nome} · {parsed?.display} · {FINALIDADES[finalidade]}. Será reservado {formatCents(product?.sale_price_cents)} da carteira fictícia de teste. Nenhum dinheiro real será movimentado.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={!ready||m.isPending} onClick={()=>submit(false)}>Confirmar consulta</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+      <AlertDialog open={reconsulta!==null} onOpenChange={o=>!o&&setReconsulta(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="size-5 text-warning"/>Reconsulta cobrada</AlertDialogTitle><AlertDialogDescription>{reconsulta} Deseja confirmar uma nova cobrança?</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={!ready||m.isPending} onClick={()=>{setReconsulta(null);submit(true);}}>Consultar novamente</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+    </div>
   );
 }
