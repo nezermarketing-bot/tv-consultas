@@ -136,9 +136,12 @@ export const createConsultation = createServerFn({ method: "POST" })
 
     const { data: rsv, error: rsvErr } = await db.rpc("wallet_reserve", { _request_id: req.id, _actor: actor.userId });
     const rsvObj = rsv as { ok?: boolean; erro?: string } | null;
-    if (rsvErr || !rsvObj?.ok) {
-      await db.from("consultation_requests").update({ status: "failed", provider_message: "Saldo insuficiente na carteira de teste", completed_at: new Date().toISOString() }).eq("id", req.id);
-      return { kind: "error", message: "Saldo insuficiente na carteira de teste." };
+    if(rsvErr || !rsvObj) return {kind:"done",id:req.id,status:"draft",message:"Reserva não confirmada. Consulte o histórico antes de repetir; nenhum envio foi iniciado."};
+    if(!rsvObj.ok){
+      const message=rsvObj.erro==="carteira_suspensa"?"Carteira suspensa para revisão financeira.":"Saldo insuficiente na carteira de teste.";
+      const {error}=await db.from("consultation_requests").update({status:"failed",provider_message:message,completed_at:new Date().toISOString()}).eq("id",req.id).eq("status","draft");
+      if(error)throw new Error("Reserva recusada; consulte o histórico.");
+      return {kind:"error",message};
     }
 
     const adapter = getAdapter("partnerhub", env);
@@ -175,7 +178,8 @@ export const refreshStatus = createServerFn({ method: "POST" })
     try { adapter = getAdapter(r.provider, r.environment); } catch (e) { return { status, message: e instanceof Error ? e.message : "Erro" }; }
     const res = await adapter.getConsultation(r.provider_protocol);
     await db.from("consultation_requests").update({ last_polled_at: new Date().toISOString() }).eq("id", r.id);
-    if (!res.ok) return { status, message: `Não foi possível atualizar agora (${res.error}). Tente novamente.` };
+    if (!res.ok) return { status, message: "Não foi possível atualizar agora. Tente novamente." };
+    if(res.data.id!==r.provider_protocol||res.data.teste!==(r.environment==="test")||(res.data.produto&&res.data.produto.slug!==r.product_slug)) return {status,message:"Retorno divergente; revisão necessária."};
     const store = createDbStore(actor.userId, settings.retention_days);
     let next = await applyProviderConsultation(store, r.id, res.data, res.status);
     if (next === "processing" && r.poll_deadline && new Date(r.poll_deadline) < new Date() && status === "processing") {
@@ -191,7 +195,8 @@ export const getConsultation = createServerFn({ method: "GET" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { actor, db, r } = await loadRequestFor(context.userId, data.id);
-    const { cost_cents: _c, http_status: _h, ...safe } = r;
+    const { cost_cents: _c, http_status: _h, provider: _provider, provider_message: _providerMessage, ...safeFields } = r;
+    const safe={...safeFields,provider_message:r.provider_message?actor.role==="admin"||actor.role==="financeiro"?r.provider_message:"Consulte a situação e o histórico da solicitação.":null,provider:actor.role==="admin"||actor.role==="financeiro"?_provider:""};
     const [{ data: cust }, { data: rc }, { data: rep }] = await Promise.all([
       db.from("customer_records").select("name").eq("id", r.customer_id).maybeSingle(),
       db.from("reconciliation_cases").select("id, reason, status, resolution, candidate_protocols, created_at").eq("request_id", r.id).order("created_at", { ascending: false }),
@@ -281,35 +286,11 @@ export const getInstitutionalReport = createServerFn({ method: "POST" })
     if (!canViewResult(actor, r) || !["success", "no_records"].includes(r.status)) throw new Error("Relatório indisponível.");
     const { data: result, error } = await db.from("consultation_results").select("titular, veredito, score, indicadores, tabelas, diagnostico, teste, retention_until").eq("request_id", r.id).eq("org_id",actor.orgId).maybeSingle();
     if (error || !result || (result.retention_until && new Date(result.retention_until) <= new Date())) throw new Error("Resultado indisponível ou fora do prazo de retenção.");
-    const { BRAND_LOGO_URL } = await import("./institutional-report");
+    const { GROUP_LOGO_DATA_URL } = await import("./group-brand");
     const { FINALIDADES, formatDateTime } = await import("./format");
-    // O runtime Cloudflare aceita manual; rejeitar 3xx explicitamente sem seguir Location.
-    let response: Response;
-    try {
-      response = await fetch(BRAND_LOGO_URL, { redirect: "manual", signal: AbortSignal.timeout(10000) });
-    } catch {
-      throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
-    }
-    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-      throw new Error("O endereço da logo oficial retornou um redirecionamento. Contate o administrador.");
-    }
-    const mime = (response.headers.get("content-type") ?? "").split(";")[0]!;
-    if (!response.ok || !["image/webp","image/png","image/jpeg"].includes(mime)) throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Logo oficial indisponível.");
-    const chunks: Uint8Array[] = []; let size = 0;
-    while (true) {
-      const {done,value} = await reader.read(); if(done)break;
-      size+=value.length;
-      if(size>2_000_000){await reader.cancel();throw new Error("Arquivo de marca excede o limite.");}
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);let at=0;
-    for(const c of chunks){bytes.set(c,at);at+=c.length;}
-    let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
     await audit(actor,"pdf.institucional.solicitado","consultation_request",r.id,{});
     return {
-      logoDataUrl: "data:"+mime+";base64,"+btoa(binary),
+      logoDataUrl: GROUP_LOGO_DATA_URL,
       report: {
         product:r.product_name,titular:result.titular,document:r.document_masked,protocol:r.provider_protocol??r.id,
         purpose:FINALIDADES[r.finalidade as keyof typeof FINALIDADES]+(r.finalidade_descricao?" — "+r.finalidade_descricao:""),
@@ -363,13 +344,13 @@ export const resolveReconciliation = createServerFn({ method: "POST" })
       const adapter = getAdapter(r.provider, r.environment);
       const res = await adapter.getConsultation(data.protocol);
       if (!res.ok) return { message: res.error };
-      await db.from("consultation_requests").update({ provider_protocol: data.protocol }).eq("id", r.id);
+      if(res.data.id!==data.protocol||res.data.teste!==(r.environment==="test")||res.data.produto?.slug!==r.product_slug||res.data.finalidade!==r.finalidade) return {message:"Retorno divergente; não vinculado."};
       if (r.status === "ambiguous") await store.setStatus(r.id, "reconciliation_required", {});
       await applyProviderConsultation(store, r.id, res.data, res.status);
       await db.from("reconciliation_cases").update({ status: "resolved", resolution: `Vinculado ao protocolo ${data.protocol}`, resolved_by: actor.userId, resolved_at: new Date().toISOString() }).eq("id", cs.id);
     } else {
-      await store.setStatus(r.id, "failed", { message: `Conciliação: não enviada. ${data.note}` });
-      await store.wallet(r.id, "release");
+      if(!store.finalize)throw new Error("Finalização indisponível.");
+      await store.finalize(r.id,"failed",{message:`Conciliação: não enviada. ${data.note}`});
       await db.from("reconciliation_cases").update({ status: "resolved", resolution: `Confirmado como não enviada: ${data.note}`, resolved_by: actor.userId, resolved_at: new Date().toISOString() }).eq("id", cs.id);
     }
     await audit(actor, "conciliacao.resolvida", "consultation_request", r.id, { acao: data.action });

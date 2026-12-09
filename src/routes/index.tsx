@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldCheck, Layers, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BrandMark } from "@/components/app/Brand";
+import { BrandLogo } from "@/components/app/Brand";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -19,30 +19,30 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   return (
-    <div className="min-h-screen bg-primary text-primary-foreground">
+    <div className="premium-public min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
-        <div className="flex items-center gap-3"><BrandMark className="h-9 w-9" /><span className="font-serif text-lg font-semibold">TV Consultas</span></div>
-        <Button asChild variant="secondary"><Link to="/auth">Entrar</Link></Button>
+        <BrandLogo className="w-52 sm:w-72" />
+        <Button asChild variant="outline"><Link to="/auth">Entrar</Link></Button>
       </header>
-      <main className="mx-auto max-w-6xl px-6 pb-24 pt-16">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-gold">Ecossistema TV Bancário</p>
-        <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-tight sm:text-5xl">Consultas cadastrais e financeiras com finalidade registrada e trilha de auditoria.</h1>
-        <p className="mt-6 max-w-2xl text-lg text-primary-foreground/75">Acesso restrito à equipe interna e a parceiros autorizados. Esta versão opera exclusivamente em ambiente de testes (sandbox).</p>
+      <main className="relative mx-auto max-w-6xl px-6 pb-24 pt-20 sm:pt-28">
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-gold">Thiago Vieira Group · TV Consultas</p>
+        <h1 className="mt-6 max-w-4xl font-serif text-5xl font-medium leading-tight tracking-tight sm:text-7xl">Inteligência financeira.<br/><span className="text-gold">Decisões estratégicas.</span></h1>
+        <p className="mt-6 max-w-2xl text-lg text-muted-foreground">Acesso restrito à equipe interna e a parceiros autorizados. Esta versão opera exclusivamente em ambiente de testes (sandbox).</p>
         <div className="mt-10"><Button asChild size="lg" className="bg-gold text-gold-foreground hover:bg-gold/90"><Link to="/auth">Acessar a central</Link></Button></div>
         <div className="mt-20 grid gap-6 sm:grid-cols-3">
           {[
-            { icon: ShieldCheck, t: "Autorização e finalidade", d: "Cada consulta exige cliente vinculado, finalidade legítima e autorização documentada." },
-            { icon: Layers, t: "Multi-fornecedor", d: "Arquitetura preparada para vários fornecedores; primeiro: Partner Hub." },
-            { icon: Scale, t: "Carteira e conciliação", d: "Reserva, liquidação e estorno registrados em livro-razão imutável." },
+            { icon: ShieldCheck, t: "Autorização e finalidade", d: "Consultas por documento, com finalidade registrada e autorização quando exigida." },
+            { icon: Layers, t: "Relatórios executivos", d: "Indicadores e registros organizados em relatórios institucionais." },
+            { icon: Scale, t: "Créditos para consultas", d: "Acompanhe o saldo e o consumo de serviços no extrato da plataforma." },
           ].map(({ icon: I, t, d }) => (
-            <div key={t} className="rounded-lg border border-primary-foreground/15 p-6">
+            <div key={t} className="rounded-lg border border-border bg-card p-6">
               <I className="h-6 w-6 text-gold" aria-hidden />
               <h2 className="mt-4 text-lg font-semibold">{t}</h2>
-              <p className="mt-2 text-sm text-primary-foreground/70">{d}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{d}</p>
             </div>
           ))}
         </div>
-      </main>
+      </main><footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-4 border-t border-border px-6 py-6 text-xs text-muted-foreground"><span>Thiago Vieira Group · Soluções Financeiras</span><span>TV Consultas · Ambiente de testes</span></footer>
     </div>
   );
 }

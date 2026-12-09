@@ -1,6 +1,6 @@
 // Relatório derivado; o documento original da fonte permanece intacto.
 // PDF A4, fontes padrão PDF (Times e Helvetica), sem dependências externas.
-export const BRAND_LOGO_URL = "https://tvbancario.com.br/__l5e/assets-v1/4519258f-7777-41c5-8ef2-3206abbbfe63/logo-horizontal.png";
+export { GROUP_LOGO_DATA_URL } from "./group-brand";
 export type ReportValue = string | number | boolean | null | ReportValue[] | { [key: string]: ReportValue | undefined };
 export interface ReportInput {
   product: string; titular: string | null; document: string; protocol: string;
@@ -260,7 +260,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   bounded("Protocolo: "+r.protocol,10,"F1",2,"0.82 0.86 0.90");
   bounded("Consulta: "+r.date,10,"F1",1,"0.82 0.86 0.90");
   if(r.test){rect(M,H-155,coverW,27,GOLD);text("TESTE — DADOS FICTÍCIOS",M+10,H-148,10,"F2",NAVY);}
-  text("THIAGO VIEIRA | ADVOCACIA BANCÁRIA",M,H-108,9,"F2",GOLD);
+  text("THIAGO VIEIRA GROUP | SOLUÇÕES FINANCEIRAS",M,H-108,9,"F2",GOLD);
   text("Inteligência cadastral e financeira",M,H-91,10,"F1","0.82 0.86 0.90");
   bodyPage();
 

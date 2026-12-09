@@ -13,9 +13,11 @@ export const getWallets = createServerFn({ method: "GET" })
     const db = await admin();
     let wq = db.from("wallet_accounts").select("id, partner_account_id, environment, is_fictitious, balance_cents, reserved_cents, partner_accounts(name)").eq("org_id", actor.orgId);
     if (actor.role === "parceiro") wq = wq.eq("partner_account_id", actor.partnerAccountId ?? "");
-    const { data: wallets } = await wq;
+    const { data: wallets,error:walletError } = await wq;
+    if(walletError)throw new Error("Não foi possível consultar as carteiras.");
     const ids = (wallets ?? []).map((w) => w.id);
-    const { data: ledger } = ids.length ? await db.from("wallet_ledger").select("id, wallet_id, request_id, entry_type, amount_cents, balance_after, reserved_after, note, created_at").in("wallet_id", ids).order("created_at", { ascending: false }).limit(100) : { data: [] };
+    const { data: ledger,error:ledgerError } = ids.length ? await db.from("wallet_ledger").select("id, wallet_id, request_id, entry_type, amount_cents, balance_after, reserved_after, note, created_at").in("wallet_id", ids).order("created_at", { ascending: false }).limit(100) : { data: [],error:null };
+    if(ledgerError)throw new Error("Não foi possível consultar o extrato.");
     return {
       wallets: (wallets ?? []).map((w) => ({ ...w, partner_name: (w.partner_accounts as { name: string } | null)?.name ?? null, partner_accounts: undefined })),
       ledger: ledger ?? [],

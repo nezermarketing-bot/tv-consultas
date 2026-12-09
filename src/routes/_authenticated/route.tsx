@@ -8,7 +8,7 @@ import { getMe } from "@/lib/app.functions";
 import { MeContext } from "@/hooks/use-me";
 import { ROLE_LABELS } from "@/lib/format";
 import type { Role } from "@/lib/authz";
-import { BrandMark } from "@/components/app/Brand";
+import { BrandLogo, BrandMark } from "@/components/app/Brand";
 import { ErrorState, LoadingState, SandboxBadge } from "@/components/app/States";
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -79,7 +79,7 @@ function Layout() {
       <SidebarProvider>
         <Sidebar collapsible="offcanvas">
           <SidebarHeader>
-            <div className="flex items-center gap-2 px-2 py-2"><BrandMark className="h-8 w-8" /><div className="min-w-0"><p className="truncate font-serif font-semibold">TV Consultas</p><p className="truncate text-xs opacity-70">{actor.orgName}</p></div></div>
+            <div className="space-y-3 px-2 py-5"><BrandLogo className="w-full" /><p className="border-t border-sidebar-border pt-3 text-[10px] font-semibold uppercase tracking-[.2em] text-gold">TV Consultas</p></div>
           </SidebarHeader>
           <SidebarContent>
             <SidebarGroup><SidebarGroupContent><SidebarMenu>
@@ -104,11 +104,11 @@ function Layout() {
           </SidebarFooter>
         </Sidebar>
         <SidebarInset>
-          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
+          <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
             <SidebarTrigger aria-label="Abrir menu" />
             <div className="ml-auto flex items-center gap-3"><SandboxBadge /><div className="hidden text-right text-xs sm:block"><p className="font-medium">{actor.fullName || actor.email}</p><p className="text-muted-foreground">{actor.partnerName || actor.orgName}</p></div><Button size="sm" variant="outline" onClick={signOut}><LogOut className="size-4"/> Sair</Button></div>
           </header>
-          <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8"><Outlet /></main>
+          <main className="premium-app mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8"><Outlet /></main>
         </SidebarInset>
       </SidebarProvider>
     </MeContext.Provider>
