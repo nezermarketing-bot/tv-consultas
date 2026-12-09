@@ -39,3 +39,32 @@ it("busca logo com redirect manual e bloqueia redirecionamentos",()=>{
   expect(source).toContain('response.status >= 300 && response.status < 400');
   expect(source).not.toContain('fetch(BRAND_LOGO_URL, { redirect: "error"');
 });
+
+describe("Família premium de relatórios",()=>{
+  const products=["Diagnóstico Nacional de Dívidas","SPC/Serasa","Serasa","Boa Vista","Cenprot","Rating","Processos Judiciais","Cadin","BACEN / SCR","Dívidas Multi CPF PRO","QUOD"];
+  it.each(products)("gera o template compartilhado para %s sem inventar score",product=>{
+    const pdf=new TextDecoder().decode(buildInstitutionalPdf({...input,product,score:null,verdict:null,indicators:[],tables:[],diagnostic:null,status:"no_records"},logo));
+    expect(pdf).toContain("THIAGO VIEIRA");
+    expect(pdf).toContain("Resumo executivo");
+    expect(pdf).toContain("Nada consta no retorno da fonte");
+    expect(pdf).not.toContain("Score informado");
+    expect(pdf).not.toContain("Registros detalhados");
+    expect(Number(pdf.match(/\/Count (\d+)/)?.[1])).toBeLessThanOrEqual(3);
+  });
+  it("preserva score, totais, tons e campos adicionais sem atribuir risco próprio",()=>{
+    const pdf=new TextDecoder().decode(buildInstitutionalPdf({...input,score:{valor:780,escala:"informada pela fonte",extra:"SCORE-EXTRA"},indicators:[{rotulo:"Indicador",valor:"VALOR-ORIGINAL",tom:"negativo"}],diagnostic:{observacoes:[{texto:"CAMPO-DIAGNOSTICO"}]}},logo));
+    expect(pdf).toContain("780");
+    expect(pdf).toContain("SCORE-EXTRA");
+    expect(pdf).toContain("VALOR-ORIGINAL");
+    expect(pdf).toContain("Desfavor");
+    expect(pdf).toContain("CAMPO-DIAGNOSTICO");
+  });
+  it("repete cabeçalhos e preserva registros com muitas colunas ou textos extensos",()=>{
+    const long="LOREM ".repeat(160)+"FIM-TEXTO";
+    const rows=Array.from({length:90},(_,i)=>["15/03/2025","Credor","CONTRATO-"+i,"R$ 1,00"]);
+    const pdf=new TextDecoder().decode(buildInstitutionalPdf({...input,tables:[{...input.tables[0]!,linhas:rows},{titulo:"Tabela extensa",colunas:["A","B","C","D","E","F"],linhas:[["A1","B1","C1","D1","E1",long]]}]},logo));
+    expect((pdf.match(/\(Contrato\)/g)??[]).length).toBeGreaterThan(1);
+    expect(pdf).toContain("CONTRATO-89");
+    expect(pdf).toContain("FIM-TEXTO");
+  });
+});

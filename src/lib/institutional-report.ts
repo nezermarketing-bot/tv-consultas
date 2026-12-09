@@ -15,7 +15,7 @@ export interface ReportInput {
 export interface ReportLogo { jpeg: Uint8Array; width: number; height: number }
 const W=595, H=842, M=43, CW=W-2*M, BOTTOM=64;
 // Converted from official site's navy-ink / gold / bone OKLCH tokens.
-const NAVY="0.0066 0.0704 0.1485", GOLD="0.7848 0.6528 0.3836", INK="0.09 0.14 0.21", GRAY="0.33 0.38 0.45", LIGHT="0.9654 0.9546 0.9327";
+const NAVY="0.0066 0.0704 0.1485", GOLD="0.7848 0.6528 0.3836", INK="0.09 0.14 0.21";
 const enc = new TextEncoder();
 const cp: Record<string, number> = {"€":128,"‚":130,"ƒ":131,"„":132,"…":133,"†":134,"‡":135,"ˆ":136,"‰":137,"Š":138,"‹":139,"Œ":140,"Ž":142,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151,"˜":152,"™":153,"š":154,"›":155,"œ":156,"ž":158,"Ÿ":159};
 function literal(s: string) {
@@ -27,104 +27,258 @@ function literal(s: string) {
 function plain(v: unknown): string {
   return v==null?"Não informado":typeof v==="object"?JSON.stringify(v):String(v);
 }
-function wrap(s: string, size: number, width: number) {
-  // Conservative line width; long uninterrupted values split without dropping characters.
-  const limit=Math.max(8,Math.floor(width/(size*0.61)));
+// Estimativas conservadoras para as fontes PDF padrão: medição por glifo, não por número de caracteres.
+function measure(s:string,size:number,font="F1"){
+  let units=0;
+  for(const c of s.normalize("NFD").replace(/[\u0300-\u036f]/g,"")){
+    if("ilI.,:;!|'".includes(c))units+=0.34;
+    else if(c===" ")units+=0.30;
+    else if("mwMW@%&".includes(c))units+=1.02;
+    else if(/[A-Z]/.test(c))units+=0.77;
+    else if(/[0-9]/.test(c))units+=0.60;
+    else units+=0.64;
+  }
+  return units*size*(font==="F3"?1.04:1);
+}
+function wrap(s:string,size:number,width:number,font="F1"){
   const lines:string[]=[];
   for(const paragraph of s.replace(/\r/g,"").split("\n")){
     let line="";
     for(const word of paragraph.split(/\s+/)){
       if(!word)continue;
-      if(line && line.length+word.length+1>limit){lines.push(line);line="";}
-      let tail=word;
-      while(tail.length>limit){lines.push(tail.slice(0,limit));tail=tail.slice(limit);}
-      line+=(line?" ":"")+tail;
+      const trial=line?line+" "+word:word;
+      if(measure(trial,size,font)<=width){line=trial;continue;}
+      if(line){lines.push(line);line="";}
+      for(const char of word){
+        if(line&&measure(line+char,size,font)>width){lines.push(line);line="";}
+        line+=char;
+      }
     }
     lines.push(line);
   }
   return lines;
 }
-export function buildInstitutionalPdf(r:ReportInput, logo:ReportLogo):Uint8Array {
+
+const WHITE="1 1 1", PAPER="0.985 0.982 0.971", SOFT="0.935 0.942 0.949", BLUE="0.045 0.12 0.205";
+const BORDER="0.84 0.86 0.88", MUTED="0.29 0.34 0.40";
+const TONES:Record<string,{label:string;ink:string;fill:string}>={
+  positivo:{label:"Favorável",ink:"0.075 0.36 0.24",fill:"0.91 0.96 0.93"},
+  alerta:{label:"Atenção",ink:"0.48 0.28 0.035",fill:"0.99 0.95 0.86"},
+  negativo:{label:"Desfavorável",ink:"0.54 0.15 0.18",fill:"0.99 0.93 0.93"},
+  neutro:{label:"Informativo",ink:BLUE,fill:SOFT},
+};
+const toneFor=(v?:string)=>v&&TONES[v]?TONES[v]!:TONES['neutro']!;
+const productFamily=(name:string)=>{
+  const n=name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  if(/bacen|scr/.test(n))return "SISTEMA FINANCEIRO";
+  if(/rating/.test(n))return "CLASSIFICAÇÃO DE CRÉDITO";
+  if(/processo|judicia/.test(n))return "REGISTROS JUDICIAIS";
+  if(/cenprot|protest/.test(n))return "REGISTROS CARTORÁRIOS";
+  if(/cadin/.test(n))return "REGISTROS DO SETOR PÚBLICO";
+  if(/diagnostico|dividas/.test(n))return "DIAGNÓSTICO FINANCEIRO";
+  return "INFORMAÇÕES CADASTRAIS E DE CRÉDITO";
+};
+export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array {
   if(!logo.jpeg.length||logo.width<=0||logo.height<=0)throw new Error("Logo institucional indisponível.");
   const pages:string[][]=[];
-  let p:string[]=[], y=0;
+  let p:string[]=[],y=0,sectionCount=0;
+  const bottom=H-BOTTOM;
   const rect=(x:number,top:number,w:number,h:number,color:string)=>p.push(color+" rg "+x+" "+(H-top-h)+" "+w+" "+h+" re f");
-  const text=(s:string,x:number,top:number,size=10,font="F1",color=INK)=>p.push("BT /"+font+" "+size+" Tf "+color+" rg 1 0 0 1 "+x+" "+(H-top-size)+" Tm ("+literal(s)+") Tj ET");
-  function line(s:string,size=10,font="F1",color=INK,indent=0){
-    for(const t of wrap(s,size,CW-indent)){ensure(size+5);text(t,M+indent,y,size,font,color);y+=size+5;}
-  }
+  const rule=(x:number,top:number,w:number,color=BORDER)=>rect(x,top,w,0.7,color);
+  const outline=(x:number,top:number,w:number,h:number,color=BORDER)=>p.push(color+" RG 0.65 w "+x+" "+(H-top-h)+" "+w+" "+h+" re S");
+  const segment=(x1:number,t1:number,x2:number,t2:number,color:string,width=0.7)=>p.push(color+" RG "+width+" w "+x1+" "+(H-t1)+" m "+x2+" "+(H-t2)+" l S");
+  const text=(s:string,x:number,top:number,size=10,font="F1",color=INK,spacing=0)=>p.push("BT /"+font+" "+size+" Tf "+spacing+" Tw "+color+" rg 1 0 0 1 "+x+" "+(H-top-size)+" Tm ("+literal(s)+") Tj ET");
+  const right=(s:string,x:number,top:number,size=10,font="F1",color=INK)=>text(s,x-measure(s,size,font),top,size,font,color);
   function image(x:number,top:number,w:number,maxH:number){
-    const h=Math.min(maxH,w*logo.height/logo.width), actualW=h*logo.width/logo.height;
+    const h=Math.min(maxH,w*logo.height/logo.width),actualW=h*logo.width/logo.height;
     p.push("q "+actualW+" 0 0 "+h+" "+x+" "+(H-top-h)+" cm /Logo Do Q");
   }
   function footer(n:number,total:number,cover:boolean){
-    rect(M,H-49,CW,0.7,cover?GOLD:LIGHT);
-    text("tvbancario.com.br | Confidencial",M,H-41,8,"F1",cover?"0.9 0.9 0.9":GRAY);
-    text("Página "+n+" de "+total,W-113,H-41,8,"F1",cover?"0.9 0.9 0.9":GRAY);
+    const c=cover?"0.82 0.86 0.90":MUTED;
+    rule(M,H-49,CW,cover?GOLD:BORDER);
+    text("tvbancario.com.br",M,H-38,8,"F2",c);
+    text("Confidencial | uso restrito",M+115,H-38,8,"F1",c);
+    right("Página "+n+" de "+total,W-M,H-38,8,"F1",c);
   }
   function bodyPage(){
-    p=[];pages.push(p);
-    rect(0,0,W,78,NAVY);image(M,8,165,58);
-    text("RELATÓRIO DE CONSULTA",W-190,22,9,"F2","1 1 1");
-    text(r.document,W-190,39,9,"F1","1 1 1");
-    rect(0,78,W,2,GOLD); y=99;
-    if(r.test){rect(M,y,CW,22,LIGHT);text("AMBIENTE DE TESTE — DADOS FICTÍCIOS",M+8,y+5,10,"F2");y+=31;}
+    p=[];pages.push(p);rect(0,0,W,H,PAPER);
+    rect(0,0,W,74,NAVY);image(M,4,162,64);
+    right("RELATÓRIO DE CONSULTA",W-M,19,9,"F2",WHITE);
+    right(r.document,W-M,36,9,"F1","0.82 0.86 0.90");
+    rect(0,74,W,2,GOLD);y=99;
+    if(r.test){rect(M,y,CW,21,TONES['alerta']!.fill);rect(M,y,3,21,TONES['alerta']!.ink);text("AMBIENTE DE TESTE — DADOS FICTÍCIOS",M+10,y+5,9,"F2",TONES['alerta']!.ink);y+=33;}
   }
-  function ensure(h:number){if(y+h>H-BOTTOM)bodyPage();}
-  function section(s:string){
-    ensure(58);y+=12;rect(M,y,CW,1,GOLD);y+=8;line(s,19,"F3");y+=5;
-  }
-  function pair(k:string,v:unknown){line(k+" : "+plain(v),10);y+=3;}
-  function tableRow(values:unknown[], widths:number[], header=false){
-    const cells=values.map((v,i)=>wrap(plain(v),9,(widths[i]??CW)-14));
-    const max=Math.max(1,...cells.map(c=>c.length));
-    let offset=0;
-    while(offset<max){
-      ensure(32);
-      const count=Math.min(max-offset,Math.max(1,Math.floor((H-BOTTOM-y-12)/13)));
-      const h=count*13+12;
-      rect(M,y,CW,h,header?NAVY:LIGHT);
-      let x=M;
-      widths.forEach((w,i)=>{(cells[i]??[]).slice(offset,offset+count).forEach((t,j)=>text(t,x+7,y+6+j*13,9,header?"F2":"F1",header?"1 1 1":INK));x+=w;});
-      y+=h+2;offset+=count;
-      if(offset<max)bodyPage();
+  function ensure(h:number){if(y+h>bottom)bodyPage();}
+  function line(s:string,size=10,font="F1",color=INK,indent=0,justify=false){
+    const width=CW-indent;
+    const ls=wrap(s,size,width,font);
+    for(const [i,t] of ls.entries()){
+      ensure(size+5);
+      const spaces=t.split(" ").length-1;
+      const extra=justify&&i<ls.length-1&&spaces>2?Math.max(0,Math.min(1.5,(width-measure(t,size,font))/spaces)):0;
+      text(t,M+indent,y,size,font,color,extra);y+=size+5;
     }
   }
-  // Capa institucional.
-  p=[];pages.push(p);rect(0,0,W,H,NAVY);image(M,35,240,140);
-  rect(M,204,46,3,GOLD);
-  text("THIAGO VIEIRA | ADVOCACIA BANCÁRIA",M,222,10,"F2",GOLD);
-  text("Relatório de Consulta",M,248,34,"F3","1 1 1");
-  let cy=310;
-  for(const s of wrap(r.product,19,CW)){text(s,M,cy,19,"F3","1 1 1");cy+=25;}
-  cy+=15;
-  for(const s of [r.titular??"Titular não informado",r.document,"Protocolo: "+r.protocol,"Finalidade: "+r.purpose,"Consulta: "+r.date]){
-    for(const t of wrap(s,12,CW)){if(cy>H-180)break;text(t,M,cy,12,"F1","1 1 1");cy+=18;}
+  function section(s:string){
+    const ls=wrap(s,22,CW-54,"F3");
+    ensure(72+ls.length*25);
+    y+=14;rule(M,y,CW,GOLD);y+=11;
+    const number=String(++sectionCount).padStart(2,"0");
+    rect(M,y,36,32,NAVY);text(number,M+8,y+7,14,"F2",GOLD);
+    ls.forEach((t,i)=>text(t,M+48,y+i*26,22,"F3",INK));y+=Math.max(32,ls.length*26)+13;
   }
-  if(r.test)text("TESTE — DADOS FICTÍCIOS",M,H-145,13,"F2",GOLD);
-  text("Relatório institucional derivado dos dados da fonte.",M,H-104,10,"F1","1 1 1");
+  function pair(k:string,v:unknown){
+    const value=plain(v),labelLines=wrap(k,9,CW,"F2");
+    ensure(24+Math.min(labelLines.length,3)*12);
+    line(k,9,"F2",MUTED);line(value,11,"F1",INK);y+=6;
+  }
+  type Metric={label:string;value:unknown;tone?:string | undefined};
+  function metricGrid(metrics:Metric[],compact=false){
+    const gap=12,w=(CW-gap)/2,pad=12;
+    for(let i=0;i<metrics.length;i+=2){
+      const group=metrics.slice(i,i+2);
+      const info=group.map(c=>{
+        const size=compact?11:15, step=compact?15:19;
+        const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
+        const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
+        return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
+      });
+      // Conteúdo excepcionalmente longo não é cortado nem reduzido a fonte ilegível.
+      if(info.some(x=>x.h>225)){
+        for(const c of group){pair(c.label,c.value);if(c.tone&&TONES[c.tone])line(TONES[c.tone]!.label,9,"F2",TONES[c.tone]!.ink);}
+        continue;
+      }
+      const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
+      info.forEach((a,j)=>{
+        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);rect(x,y,3,h,a.t?.ink??GOLD);
+        a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
+        const vtop=y+14+a.lbl.length*12;
+        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
+        if(a.t)text(a.t.label,x+pad,vtop+a.val.length*a.step+2,9,"F2",a.t.ink);
+      });
+      y+=h+gap;
+    }
+  }
+  function verdict(){
+    const v=r.verdict,t=toneFor(v?.tom);
+    const heading=v?.titulo??(r.status==="no_records"?"Nada consta no retorno da fonte":"Conclusão não informada pela fonte");
+    const details=v?.texto??"";
+    const title=wrap(heading,22,CW-32,"F3"),desc=wrap(details,11,CW-32);
+    const h=55+title.length*27+desc.length*16;
+    if(h>270){line(v?t.label:"Resultado da consulta",10,"F2",t.ink);line(heading,20,"F3");if(details)line(details,11,"F1",INK,0,true);return;}
+    ensure(h+10);rect(M,y,CW,h,t.fill);rect(M,y,4,h,t.ink);
+    text(v?"RESULTADO INFORMADO • "+t.label.toUpperCase():"RESULTADO DA CONSULTA",M+16,y+12,9,"F2",t.ink);
+    let top=y+32;
+    title.forEach(s=>{text(s,M+16,top,22,"F3",INK);top+=27;});
+    if(details)desc.forEach(s=>{text(s,M+16,top+4,11,"F1",INK);top+=16;});
+    y+=h+13;
+  }
+  function table(t:ReportInput["tables"][number]){
+    const n=Math.max(t.colunas.length,...t.linhas.map(row=>row.length),1);
+    const cols=Array.from({length:n},(_,i)=>t.colunas[i]??"Campo "+(i+1));
+    const numeric=cols.map(s=>/valor|total|saldo|quantia|montante|score|limite|parcela/i.test(s));
+    const weights=cols.map((s,i)=>Math.max(0.9,Math.min(2.1,measure(s,9,"F2")/70+0.8,numeric[i]?1.3:2.1)));
+    const sum=weights.reduce((a,b)=>a+b,0),widths=weights.map(w=>CW*w/sum);
+    const headingLines=cols.map((s,i)=>wrap(s,9,widths[i]!-14,"F2"));
+    ensure(93);line(t.titulo,15,"F3");line(t.linhas.length+" registro(s) informado(s)",9,"F1",MUTED);
+    if(t.total!=null)pair("Total informado pela fonte",t.total);
+    if(!t.linhas.length){line("Nenhum registro informado nesta tabela.",10,"F1",MUTED);y+=12;return;}
+    if(n>5||headingLines.some(ls=>ls.length>4)){
+      for(const [i,row] of t.linhas.entries()){
+        ensure(65);rect(M,y,CW,24,SOFT);text("REGISTRO "+(i+1),M+9,y+6,10,"F2",BLUE);y+=33;
+        cols.forEach((s,k)=>pair(s,row[k]));rule(M,y,CW);y+=12;
+      }
+      return;
+    }
+    const headerH=Math.max(...headingLines.map(ls=>ls.length))*13+14;
+    function header(){
+      rect(M,y,CW,headerH,NAVY);let x=M;
+      headingLines.forEach((ls,i)=>{ls.forEach((s,j)=>text(s,x+7,y+7+j*13,9,"F2",WHITE));x+=widths[i]!;});
+      y+=headerH;
+    }
+    function continued(){bodyPage();line(t.titulo+" — continuação",12,"F2");header();}
+    if(y+headerH+32>bottom)continued();else header();
+    for(const [idx,row] of t.linhas.entries()){
+      const cells=cols.map((_,i)=>wrap(plain(row[i]),9.5,widths[i]!-14));
+      const max=Math.max(...cells.map(ls=>ls.length),1);
+      let at=0;
+      // Mantém linhas comuns inteiras; fragmenta apenas registros maiores que a área útil.
+      if(y+max*14+14>bottom&&max*14+14<bottom-200&&y>200)continued();
+      while(at<max){
+        if(y+28>bottom)continued();
+        const count=Math.min(max-at,Math.max(1,Math.floor((bottom-y-14)/14)));
+        const h=count*14+14;rect(M,y,CW,h,idx%2===0?WHITE:SOFT);let x=M;
+        cells.forEach((ls,i)=>{
+          const w=widths[i]!;
+          ls.slice(at,at+count).forEach((s,j)=>{
+            if(numeric[i])right(s,x+w-7,y+7+j*14,9.5,"F1");else text(s,x+7,y+7+j*14,9.5);
+          });x+=w;
+        });
+        rule(M,y+h,CW);y+=h;at+=count;
+        if(at<max)continued();
+      }
+    }
+    y+=15;
+  }
+
+  // Capa editorial: geometria vetorial discreta, logo oficial e identificação.
+  p=[];pages.push(p);rect(0,0,W,H,NAVY);
+  rect(W-124,0,124,H,BLUE);
+  for(let i=0;i<6;i++)segment(W-125+i*21,0,W-125+i*21,H,"0.09 0.18 0.26",0.5);
+  segment(W-124,0,W-124,H,GOLD,1);
+  for(let i=0;i<4;i++){segment(W-124,510+i*46,W,405+i*46,"0.23 0.30 0.37",0.6);}
+  // O logotipo tem fundo marinho na conversão JPEG; mantém área uniforme.
+  image(M,24,330,128);
+  const coverW=CW-84;
+  text(productFamily(r.product),M,185,9,"F2",GOLD);
+  rect(M,211,54,3,GOLD);
+  text("Relatório",M,231,44,"F3",WHITE);
+  text("de Consulta",M,282,44,"F3",WHITE);
+  let cy=350;
+  const bounded=(s:string,size:number,font:string,max:number,color:string)=>{
+    const ls=wrap(s,size,coverW,font);
+    ls.slice(0,max).forEach((t,i)=>text(t+(i===max-1&&ls.length>max?"…":""),M,cy+i*(size+7),size,font,color));
+    cy+=Math.min(ls.length,max)*(size+7);
+  };
+  bounded(r.product,22,"F3",3,WHITE);cy+=15;
+  rule(M,cy,coverW,"0.31 0.37 0.44");cy+=17;
+  text("TITULAR CONSULTADO",M,cy,9,"F2",GOLD);cy+=17;
+  bounded(r.titular??"Titular não informado",15,"F2",3,WHITE);
+  bounded(r.document,12,"F1",1,"0.82 0.86 0.90");cy+=12;
+  bounded("Protocolo: "+r.protocol,10,"F1",2,"0.82 0.86 0.90");
+  bounded("Consulta: "+r.date,10,"F1",1,"0.82 0.86 0.90");
+  if(r.test){rect(M,H-155,coverW,27,GOLD);text("TESTE — DADOS FICTÍCIOS",M+10,H-148,10,"F2",NAVY);}
+  text("THIAGO VIEIRA | ADVOCACIA BANCÁRIA",M,H-108,9,"F2",GOLD);
+  text("Inteligência cadastral e financeira",M,H-91,10,"F1","0.82 0.86 0.90");
   bodyPage();
-  section("01  Resumo da consulta");
-  pair("Titular",r.titular);pair("Documento",r.document);pair("Produto",r.product);pair("Protocolo",r.protocol);pair("Data da consulta",r.date);pair("Finalidade",r.purpose);
-  if(r.verdict){ensure(54);line(r.verdict.titulo,14,"F2");line(r.verdict.texto);pair("Classificação informada",r.verdict.tom);}
-  else line(r.status==="no_records"?"Nada consta no retorno da fonte.":"Conclusão detalhada não informada pela fonte.");
-  if(r.score!=null)pair("Score informado",r.score);
-  if(r.indicators.length){section("02  Indicadores avaliados");for(const i of r.indicators){pair(i.rotulo,i.valor);}}
-  if(r.tables.length){section("03  Registros encontrados");for(const t of r.tables){
-    ensure(70);line(t.titulo,13,"F2");if(t.total!=null)pair("Total informado",t.total);
-    const cols=t.colunas;const n=Math.max(cols.length,...t.linhas.map(row=>row.length),1);
-    if(n<=5){const widths=Array(n).fill(CW/n) as number[];const headings=Array.from({length:n},(_,i)=>cols[i]??"Campo "+(i+1));tableRow(headings,widths,true);for(const row of t.linhas){if(y+42>H-BOTTOM){bodyPage();tableRow(headings,widths,true);}tableRow(Array.from({length:n},(_,i)=>row[i]),widths);}}
-    else {for(const [index,row] of t.linhas.entries()){ensure(48);line("Registro "+(index+1),11,"F2");row.forEach((v,i)=>pair(cols[i]??"Campo "+(i+1),v));}}
-    if(!t.linhas.length)line("Nenhum registro informado nesta tabela.");y+=8;
-  }}
-  if(r.diagnostic!=null){section("04  Diagnóstico informado pela fonte");
-    function visit(v:unknown,path:string,depth:number){if(depth>30){pair(path,v);return;}if(v&&typeof v==="object"){const entries=Object.entries(v);if(!entries.length)pair(path,v);else for(const [k,item] of entries)visit(item,path?path+" / "+k:k,depth+1);}else pair(path||"Valor",v);}
+
+  section("Resumo executivo");
+  verdict();
+  const metrics:Metric[]=[];
+  if(r.score!=null){
+    if(typeof r.score==="object"&&!Array.isArray(r.score)&&r.score['valor']!=null)metrics.push({label:"Score informado",value:r.score['valor']});
+    else if(typeof r.score!=="object")metrics.push({label:"Score informado",value:r.score});
+  }
+  metrics.push(...r.indicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})));
+  if(metrics.length)metricGrid(metrics);
+  if(r.score!=null&&typeof r.score==="object")pair("Detalhes do score informados pela fonte",r.score);
+  section("Identificação e rastreabilidade");
+  metricGrid([{label:"Documento consultado",value:r.document},{label:"Protocolo",value:r.protocol},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose}],true);
+  pair("Titular",r.titular);pair("Produto",r.product);
+  if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
+  if(r.diagnostic!=null){section("Diagnóstico informado pela fonte");
+    function visit(v:unknown,path:string,depth:number){
+      if(depth>30){pair(path,v);return;}
+      if(v&&typeof v==="object"){const entries=Object.entries(v);if(!entries.length)pair(path,v);else for(const [k,item] of entries)visit(item,path?path+" / "+k:k,depth+1);}
+      else pair(path||"Valor",v);
+    }
     visit(r.diagnostic,"",0);
   }
-  section("Avisos e origem dos dados");
-  line("Fonte dos dados: "+r.source+". Documento institucional derivado do resultado estruturado recebido, não é o PDF original da fonte. Campos adicionais que não estejam no retorno estruturado podem constar apenas no original arquivado.");
-  line("Documento confidencial, de uso restrito à finalidade informada. Os registros refletem a consulta na data indicada e podem mudar. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).");
-  if(r.test)line("ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.",11,"F2");
+  section("Origem e avisos de utilização");
+  line("Fonte dos dados: "+r.source+". Relatório institucional derivado do resultado estruturado recebido; não é o PDF original da fonte. Campos adicionais podem constar apenas no original arquivado.",10,"F1",INK,0,true);
+  y+=5;
+  line("Documento confidencial, de uso restrito à finalidade informada. Os registros refletem a consulta na data indicada e podem mudar. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).",10,"F1",INK,0,true);
+  if(r.test){y+=5;line("ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.",10,"F2",TONES['alerta']!.ink);}
   pages.forEach((page,i)=>{p=page;footer(i+1,pages.length,i===0);});
   // Objetos PDF e xref com offsets em bytes; o JPEG não é recompactado.
   const objects:Uint8Array[]=[];

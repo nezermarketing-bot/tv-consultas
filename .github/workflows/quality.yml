@@ -15,3 +15,20 @@ jobs:
       - run: bun run test
       - run: bunx tsc --noEmit
       - run: bun run build
+      - name: Renderizar amostras de relatórios
+        run: |
+          bun scripts/render-report-fixtures.ts
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          fi
+          for pdf in report-preview/*.pdf; do
+            pdfinfo "$pdf"
+            pdftotext "$pdf" "${pdf%.pdf}.txt"
+            pdftoppm -f 1 -l 2 -r 110 -png "$pdf" "${pdf%.pdf}"
+          done
+          grep -q 'CONTRATO-89' report-preview/03-registros-extensos.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amostras-relatorios-premium
+          path: report-preview/
+          retention-days: 7
