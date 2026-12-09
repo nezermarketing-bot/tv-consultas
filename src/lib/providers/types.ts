@@ -18,8 +18,8 @@ export interface ProviderReport {
   titular: string | null;
   veredito: { tom: Tone["tom"]; titulo: string; texto: string } | null;
   score: unknown;
-  indicadores: { rotulo: string; valor: string; tom?: Tone["tom"] }[];
-  tabelas: { titulo: string; colunas: string[]; linhas: unknown[][]; total?: number }[];
+  indicadores: { rotulo: string; valor: string; tom?: Tone["tom"] | undefined }[];
+  tabelas: { titulo: string; colunas: string[]; linhas: unknown[][]; total?: number | undefined }[];
 }
 
 export interface ProviderConsultation {

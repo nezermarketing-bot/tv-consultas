@@ -170,10 +170,10 @@ export const getConsultation = createServerFn({ method: "GET" })
     return {
       request: { ...safe, cost_cents: actor.role === "admin" ? r.cost_cents : null },
       customerName: cust?.name ?? null,
-      result: result as null | { titular: string | null; veredito: { tom: string; titulo: string; texto: string } | null; score: Json; indicadores: { rotulo: string; valor: string; tom?: string }[]; tabelas: { titulo: string; colunas: string[]; linhas: unknown[][]; total?: number }[]; diagnostico: Json; teste: boolean; retention_until: string | null },
+      result: result as null | { titular: string | null; veredito: { tom: string; titulo: string; texto: string } | null; score: Json; indicadores: { rotulo: string; valor: string; tom?: string }[]; tabelas: { titulo: string; colunas: string[]; linhas: Json[][]; total?: number }[]; diagnostico: Json; teste: boolean; retention_until: string | null },
       canViewResult: canViewResult(actor, r),
       canReconcile: canReconcile(actor),
-      reconciliation: (rc ?? []) as { id: string; reason: string; status: string; resolution: string | null; candidate_protocols: unknown; created_at: string }[],
+      reconciliation: (rc ?? []) as { id: string; reason: string; status: string; resolution: string | null; candidate_protocols: Json; created_at: string }[],
       hasStoredPdf: Boolean(rep),
     };
   });

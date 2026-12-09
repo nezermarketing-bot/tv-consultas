@@ -63,7 +63,7 @@ function Detalhe() {
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const { request: r, result, reconciliation } = q.data;
   const openCase = reconciliation.find((c) => c.status === "open");
-  const candidates = (openCase?.candidate_protocols as { id: string; criadoEm: string | null; situacao: string }[] | undefined) ?? [];
+  const candidates = (openCase?.candidate_protocols as unknown as { id: string; criadoEm: string | null; situacao: string }[] | undefined) ?? [];
 
   return (
     <>

@@ -8,6 +8,20 @@
       "when": 1796838493724,
       "tag": "0000_tv_consultas_core",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796839552958,
+      "tag": "0001_indexes_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796839560386,
+      "tag": "0002_revoke_anon",
+      "breakpoints": true
     }
   ]
 }

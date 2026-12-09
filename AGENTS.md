@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## TV Consultas rules
+- All writes go through server functions using the admin client after `requireActor` + `authz.ts` checks; the browser role only has SELECT (RLS mirrors authz). Why: org/role must come from the session, never client params.
+- Provider adapters live in `src/lib/providers/*.server.ts`; URLs only from the fixed base; POST is never retried. Why: the API has no idempotency key.
+- Wallet money moves only via `wallet_reserve`/`wallet_close`/`wallet_credit_test` RPCs (service_role). Why: row locks and once-only ledger entries.
+- Production stays blocked (DB CHECK + `resolveApiKey`) until a formal go-live. Why: owner requirement.
+- Pure logic (documents, state machine, engine, authz) stays framework-free and covered in `src/test/`.

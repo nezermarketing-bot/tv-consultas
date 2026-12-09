@@ -1,0 +1,16 @@
+create index if not exists cr_authorization_idx on public.consultation_requests(authorization_id);
+create index if not exists cr_catalog_idx on public.consultation_requests(catalog_id);
+create index if not exists cr_customer_idx on public.consultation_requests(customer_id, product_slug);
+create index if not exists cr_reconsulta_idx on public.consultation_requests(reconsulta_of);
+create index if not exists cr_wallet_idx on public.consultation_requests(wallet_id);
+create index if not exists wr_wallet_idx on public.wallet_reservations(wallet_id);
+create index if not exists rc_org_idx on public.reconciliation_cases(org_id, created_at desc);
+create index if not exists pp_catalog_idx on public.product_prices(catalog_id);
+create index if not exists pp_partner_idx on public.product_prices(partner_account_id);
+create index if not exists inv_org_idx on public.org_invites(org_id);
+create index if not exists inv_partner_idx on public.org_invites(partner_account_id);
+create index if not exists m_partner_idx on public.memberships(partner_account_id);
+create index if not exists cr2_partner_idx on public.customer_records(partner_account_id);
+create index if not exists ca_org_idx on public.customer_authorizations(org_id);
+create index if not exists res_org_idx on public.consultation_results(org_id);
+create index if not exists wl_org_idx on public.wallet_ledger(org_id);
