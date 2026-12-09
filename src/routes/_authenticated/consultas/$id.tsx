@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FileDown, RefreshCw } from "lucide-react";
-import { getConsultation, getPdfUrl, refreshStatus, resolveReconciliation, searchReconciliation } from "@/lib/consultas.functions";
+import { getConsultation, getInstitutionalReport, getPdfUrl, refreshStatus, resolveReconciliation, searchReconciliation } from "@/lib/consultas.functions";
 import { POLL_INTERVAL_MS, POLL_MAX_MS } from "@/lib/consultation-state";
 import { FINALIDADES, formatCents, formatDateTime, type Finalidade } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ErrorState, LoadingState, PageHeader, SandboxBadge } from "@/components/app/States";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { cn } from "@/lib/utils";
+import { useMe } from "@/hooks/use-me";
+import { downloadInstitutionalReport } from "@/lib/institutional-report-download";
 
 export const Route = createFileRoute("/_authenticated/consultas/$id")({
   head: () => ({ meta: [{ title: "Consulta — TV Consultas" }, { name: "description", content: "Detalhe da consulta." }, { property: "og:title", content: "Consulta — TV Consultas" }, { property: "og:description", content: "Detalhe da consulta." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -31,6 +33,8 @@ function cell(v: unknown): string {
 
 function Detalhe() {
   const { id } = Route.useParams();
+  const me = useMe();
+  const institutional = useServerFn(getInstitutionalReport);
   const fn = useServerFn(getConsultation);
   const refresh = useServerFn(refreshStatus);
   const pdf = useServerFn(getPdfUrl);
@@ -55,6 +59,10 @@ function Detalhe() {
 
   const upd = useMutation({ mutationFn: () => refresh({ data: { id } }), onSuccess: (r) => { toast.info(r.message); qc.invalidateQueries({ queryKey: ["consulta", id] }); }, onError: (e) => toast.error(e.message) });
   const dl = useMutation({ mutationFn: () => pdf({ data: { id } }), onSuccess: (r) => { if (r.url) window.open(r.url, "_blank", "noopener"); else toast.warning(r.message); }, onError: (e) => toast.error(e.message) });
+  const branded = useMutation({ mutationFn: async () => {
+    const payload = await institutional({ data: { id } });
+    await downloadInstitutionalReport(payload.report, payload.logoDataUrl, id);
+  }, onError: (e) => toast.error(e.message), onSuccess: () => toast.success("Relatório institucional gerado.") });
   const rs = useMutation({ mutationFn: () => search({ data: { id } }), onSuccess: (r) => { toast.info(r.message); qc.invalidateQueries({ queryKey: ["consulta", id] }); }, onError: (e) => toast.error(e.message) });
   const rv = useMutation({ mutationFn: (v: { action: "link"; protocol: string } | { action: "not_sent"; note: string }) => resolve({ data: { id, ...v } }), onSuccess: (r) => { toast.info(r.message); qc.invalidateQueries({ queryKey: ["consulta", id] }); }, onError: (e) => toast.error(e.message) });
   const [note, setNote] = useState("");
@@ -71,7 +79,10 @@ function Detalhe() {
         <>
           {r.environment === "test" && <SandboxBadge />}
           {["processing", "ambiguous", "reconciliation_required"].includes(r.status) && r.provider_protocol && <Button variant="outline" onClick={() => upd.mutate()} disabled={upd.isPending}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>}
-          {["success", "no_records"].includes(r.status) && q.data.canViewResult && <Button onClick={() => dl.mutate()} disabled={dl.isPending}><FileDown className="mr-1 h-4 w-4" />PDF original</Button>}
+          {["success", "no_records"].includes(r.status) && q.data.canViewResult && <>
+            <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={() => branded.mutate()} disabled={branded.isPending || !result}><FileDown className="mr-1 h-4 w-4" />{branded.isPending ? "Gerando relatório…" : "Baixar relatório PDF"}</Button>
+            {me.role === "admin" && <Button variant="outline" onClick={() => dl.mutate()} disabled={dl.isPending}>Original da fonte</Button>}
+          </>}
           <Button asChild variant="ghost"><Link to="/consultas" search={{ page: 1 }}>Voltar</Link></Button>
         </>
       } />
