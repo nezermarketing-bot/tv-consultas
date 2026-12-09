@@ -12,11 +12,14 @@ export const getMe = createServerFn({ method: "GET" })
     let actor = await loadActor(context.userId);
     if (!actor) {
       const db = await admin();
+      const {data: prior,error:priorError}=await db.from("memberships").select("id").eq("user_id",context.userId).limit(1);
+      if(priorError)throw new Error("Não foi possível verificar o vínculo.");
+      if(prior?.length)return {actor:null}; // Revogação, suspensão ou múltiplos vínculos não reativam por convite antigo.
       const { data: u } = await db.auth.admin.getUserById(context.userId);
       const email = u.user?.email?.toLowerCase() ?? null;
       const confirmed = Boolean(u.user?.email_confirmed_at);
       if (email && confirmed) {
-        const { data: inv } = await db.from("org_invites").select("*").ilike("email", email).is("accepted_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        const { data: inv } = await db.from("org_invites").select("*").eq("email", email).is("accepted_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (inv) {
           await db.from("memberships").insert({ org_id: inv.org_id, user_id: context.userId, role: inv.role, partner_account_id: inv.partner_account_id });
           await db.from("org_invites").update({ accepted_at: new Date().toISOString() }).eq("id", inv.id);
