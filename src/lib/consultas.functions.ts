@@ -281,35 +281,11 @@ export const getInstitutionalReport = createServerFn({ method: "POST" })
     if (!canViewResult(actor, r) || !["success", "no_records"].includes(r.status)) throw new Error("Relatório indisponível.");
     const { data: result, error } = await db.from("consultation_results").select("titular, veredito, score, indicadores, tabelas, diagnostico, teste, retention_until").eq("request_id", r.id).eq("org_id",actor.orgId).maybeSingle();
     if (error || !result || (result.retention_until && new Date(result.retention_until) <= new Date())) throw new Error("Resultado indisponível ou fora do prazo de retenção.");
-    const { BRAND_LOGO_URL } = await import("./institutional-report");
+    const { GROUP_LOGO_DATA_URL } = await import("./group-brand");
     const { FINALIDADES, formatDateTime } = await import("./format");
-    // O runtime Cloudflare aceita manual; rejeitar 3xx explicitamente sem seguir Location.
-    let response: Response;
-    try {
-      response = await fetch(BRAND_LOGO_URL, { redirect: "manual", signal: AbortSignal.timeout(10000) });
-    } catch {
-      throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
-    }
-    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-      throw new Error("O endereço da logo oficial retornou um redirecionamento. Contate o administrador.");
-    }
-    const mime = (response.headers.get("content-type") ?? "").split(";")[0]!;
-    if (!response.ok || !["image/webp","image/png","image/jpeg"].includes(mime)) throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Logo oficial indisponível.");
-    const chunks: Uint8Array[] = []; let size = 0;
-    while (true) {
-      const {done,value} = await reader.read(); if(done)break;
-      size+=value.length;
-      if(size>2_000_000){await reader.cancel();throw new Error("Arquivo de marca excede o limite.");}
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);let at=0;
-    for(const c of chunks){bytes.set(c,at);at+=c.length;}
-    let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
     await audit(actor,"pdf.institucional.solicitado","consultation_request",r.id,{});
     return {
-      logoDataUrl: "data:"+mime+";base64,"+btoa(binary),
+      logoDataUrl: GROUP_LOGO_DATA_URL,
       report: {
         product:r.product_name,titular:result.titular,document:r.document_masked,protocol:r.provider_protocol??r.id,
         purpose:FINALIDADES[r.finalidade as keyof typeof FINALIDADES]+(r.finalidade_descricao?" — "+r.finalidade_descricao:""),
