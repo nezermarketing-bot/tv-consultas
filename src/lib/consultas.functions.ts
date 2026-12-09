@@ -283,7 +283,16 @@ export const getInstitutionalReport = createServerFn({ method: "POST" })
     if (error || !result || (result.retention_until && new Date(result.retention_until) <= new Date())) throw new Error("Resultado indisponível ou fora do prazo de retenção.");
     const { BRAND_LOGO_URL } = await import("./institutional-report");
     const { FINALIDADES, formatDateTime } = await import("./format");
-    const response = await fetch(BRAND_LOGO_URL, { redirect: "error", signal: AbortSignal.timeout(10000) });
+    // O runtime Cloudflare aceita manual; rejeitar 3xx explicitamente sem seguir Location.
+    let response: Response;
+    try {
+      response = await fetch(BRAND_LOGO_URL, { redirect: "manual", signal: AbortSignal.timeout(10000) });
+    } catch {
+      throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
+    }
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      throw new Error("O endereço da logo oficial retornou um redirecionamento. Contate o administrador.");
+    }
     const mime = (response.headers.get("content-type") ?? "").split(";")[0]!;
     if (!response.ok || !["image/webp","image/png","image/jpeg"].includes(mime)) throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
     const reader = response.body?.getReader();
