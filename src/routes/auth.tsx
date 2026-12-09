@@ -38,13 +38,13 @@ function AuthPage() {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) { toast.error(error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message); return; }
-    navigate({ to: "/dashboard" });
+    navigate({ to: "/consultas/nova" });
   }
   async function signup(e: React.FormEvent) {
     e.preventDefault();
     if (password.length < 8) { toast.error("A senha deve ter ao menos 8 caracteres."); return; }
     setBusy(true);
-    const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + "/dashboard", data: { full_name: name.trim() } } });
+    const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + "/consultas/nova", data: { full_name: name.trim() } } });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     setSent(true);
