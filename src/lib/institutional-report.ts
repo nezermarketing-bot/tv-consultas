@@ -14,7 +14,7 @@ export interface ReportInput {
 export interface ReportLogo { jpeg: Uint8Array; width: number; height: number }
 const W=595, H=842, M=43, CW=W-2*M, BOTTOM=64;
 // Converted from official site's navy-ink / gold / bone OKLCH tokens.
-const NAVY="0.035 0.075 0.135", GOLD="0.753 0.642 0.397", INK="0.09 0.14 0.21", GRAY="0.33 0.38 0.45", LIGHT="0.95 0.95 0.93";
+const NAVY="0.0066 0.0704 0.1485", GOLD="0.7848 0.6528 0.3836", INK="0.09 0.14 0.21", GRAY="0.33 0.38 0.45", LIGHT="0.9654 0.9546 0.9327";
 const enc = new TextEncoder();
 const cp: Record<string, number> = {"€":128,"‚":130,"ƒ":131,"„":132,"…":133,"†":134,"‡":135,"ˆ":136,"‰":137,"Š":138,"‹":139,"Œ":140,"Ž":142,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151,"˜":152,"™":153,"š":154,"›":155,"œ":156,"ž":158,"Ÿ":159};
 function literal(s: string) {
