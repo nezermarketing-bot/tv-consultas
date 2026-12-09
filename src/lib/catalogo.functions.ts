@@ -63,7 +63,7 @@ export const setPrice = createServerFn({ method: "POST" })
     let q = db.from("product_prices").select("id").eq("org_id", actor.orgId).eq("catalog_id", data.catalogId);
     q = data.partnerAccountId ? q.eq("partner_account_id", data.partnerAccountId) : q.is("partner_account_id", null);
     const { data: ex } = await q.maybeSingle();
-    const result = ex ? await db.from("product_prices").update({ sale_price_cents: data.salePriceCents, updated_by: actor.userId, updated_at: new Date().toISOString() }).eq("id", ex.id);
+    const result = ex ? await db.from("product_prices").update({ sale_price_cents: data.salePriceCents, updated_by: actor.userId, updated_at: new Date().toISOString() }).eq("id", ex.id)
     : await db.from("product_prices").insert({ org_id: actor.orgId, catalog_id: data.catalogId, partner_account_id: data.partnerAccountId, sale_price_cents: data.salePriceCents, updated_by: actor.userId });
     if (result.error) throw new Error("Não foi possível salvar o preço.");
     await audit(actor, "preco.definido", "product_price", data.catalogId, { parceiro: data.partnerAccountId, centavos: data.salePriceCents });
