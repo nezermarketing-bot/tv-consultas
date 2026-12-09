@@ -10,7 +10,6 @@ export interface ReportInput {
   indicators: { rotulo: string; valor: string; tom?: string }[];
   tables: { titulo: string; colunas: string[]; linhas: ReportValue[][]; total?: ReportValue }[];
   diagnostic: ReportValue;
-  source: string;
 }
 export interface ReportLogo { jpeg: Uint8Array; width: number; height: number }
 const W=595, H=842, M=43, CW=W-2*M, BOTTOM=64;
@@ -111,17 +110,30 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   function ensure(h:number){if(y+h>bottom)bodyPage();}
   function line(s:string,size=10,font="F1",color=INK,indent=0,justify=false){
     const width=CW-indent;
-    const ls=wrap(s,size,width,font);
-    for(const [i,t] of ls.entries()){
-      ensure(size+5);
-      const spaces=t.split(" ").length-1;
-      const extra=justify&&i<ls.length-1&&spaces>2?Math.max(0,Math.min(1.5,(width-measure(t,size,font))/spaces)):0;
-      text(t,M+indent,y,size,font,color,extra);y+=size+5;
+    const ls=wrap(s,size,width,font),step=size+5;
+    // Mantém parágrafos curtos inteiros; em textos longos evita linhas órfãs/viúvas.
+    const freshCapacity=Math.floor((bottom-(r.test?132:99))/step);
+    if(ls.length<=freshCapacity&&y+ls.length*step>bottom)bodyPage();
+    let at=0;
+    while(at<ls.length){
+      let capacity=Math.floor((bottom-y)/step);
+      if(capacity<=0||(capacity===1&&ls.length-at>1)){bodyPage();continue;}
+      let count=Math.min(capacity,ls.length-at);
+      if(ls.length-at-count===1&&count>2)count--;
+      if(ls.length-at-count===1&&count===2&&at===0&&y>(r.test?132:99)){bodyPage();continue;}
+      for(let j=0;j<count;j++){
+        const i=at+j,t=ls[i]!;
+        const spaces=t.split(" ").length-1;
+        const extra=justify&&i<ls.length-1&&spaces>2?Math.max(0,Math.min(1.5,(width-measure(t,size,font))/spaces)):0;
+        text(t,M+indent,y,size,font,color,extra);y+=step;
+      }
+      at+=count;
+      if(at<ls.length)bodyPage();
     }
   }
-  function section(s:string){
+  function section(s:string,followingHeight=0){
     const ls=wrap(s,22,CW-54,"F3");
-    ensure(72+ls.length*25);
+    ensure(Math.max(72+ls.length*25,38+Math.max(32,ls.length*26)+followingHeight));
     y+=14;rule(M,y,CW,GOLD);y+=11;
     const number=String(++sectionCount).padStart(2,"0");
     rect(M,y,36,32,NAVY);text(number,M+8,y+7,14,"F2",GOLD);
@@ -161,7 +173,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   }
   function verdict(){
     const v=r.verdict,t=toneFor(v?.tom);
-    const heading=v?.titulo??(r.status==="no_records"?"Nada consta no retorno da fonte":"Conclusão não informada pela fonte");
+    const heading=v?.titulo??(r.status==="no_records"?"Nada consta na consulta":"Conclusão não informada");
     const details=v?.texto??"";
     const title=wrap(heading,22,CW-32,"F3"),desc=wrap(details,11,CW-32);
     const h=55+title.length*27+desc.length*16;
@@ -181,7 +193,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const sum=weights.reduce((a,b)=>a+b,0),widths=weights.map(w=>CW*w/sum);
     const headingLines=cols.map((s,i)=>wrap(s,9,widths[i]!-14,"F2"));
     ensure(93);line(t.titulo,15,"F3");line(t.linhas.length+" registro(s) informado(s)",9,"F1",MUTED);
-    if(t.total!=null)pair("Total informado pela fonte",t.total);
+    if(t.total!=null)pair("Total informado",t.total);
     if(!t.linhas.length){line("Nenhum registro informado nesta tabela.",10,"F1",MUTED);y+=12;return;}
     if(n>5||headingLines.some(ls=>ls.length>4)){
       for(const [i,row] of t.linhas.entries()){
@@ -261,12 +273,12 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   }
   metrics.push(...r.indicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})));
   if(metrics.length)metricGrid(metrics);
-  if(r.score!=null&&typeof r.score==="object")pair("Detalhes do score informados pela fonte",r.score);
+  if(r.score!=null&&typeof r.score==="object")pair("Detalhes do score",r.score);
   section("Identificação e rastreabilidade");
   metricGrid([{label:"Documento consultado",value:r.document},{label:"Protocolo",value:r.protocol},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose}],true);
   pair("Titular",r.titular);pair("Produto",r.product);
   if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
-  if(r.diagnostic!=null){section("Diagnóstico informado pela fonte");
+  if(r.diagnostic!=null){section("Diagnóstico da consulta");
     function visit(v:unknown,path:string,depth:number){
       if(depth>30){pair(path,v);return;}
       if(v&&typeof v==="object"){const entries=Object.entries(v);if(!entries.length)pair(path,v);else for(const [k,item] of entries)visit(item,path?path+" / "+k:k,depth+1);}
@@ -274,11 +286,13 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     }
     visit(r.diagnostic,"",0);
   }
-  section("Origem e avisos de utilização");
-  line("Fonte dos dados: "+r.source+". Relatório institucional derivado do resultado estruturado recebido; não é o PDF original da fonte. Campos adicionais podem constar apenas no original arquivado.",10,"F1",INK,0,true);
-  y+=5;
-  line("Documento confidencial, de uso restrito à finalidade informada. Os registros refletem a consulta na data indicada e podem mudar. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).",10,"F1",INK,0,true);
-  if(r.test){y+=5;line("ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.",10,"F2",TONES['alerta']!.ink);}
+  // Avisos institucionais: seção e conteúdo permanecem juntos, sem detalhes comerciais internos.
+  const notice="Documento confidencial, de uso restrito à finalidade informada. As informações refletem os registros disponíveis na data da consulta, podem mudar e não abrangem necessariamente todas as ocorrências. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).";
+  const testNotice="ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.";
+  const noticeHeight=wrap(notice,10,CW).length*15+(r.test?5+wrap(testNotice,10,CW,"F2").length*15:0);
+  section("Avisos de utilização",noticeHeight);
+  line(notice,10,"F1",INK,0,true);
+  if(r.test){y+=5;line(testNotice,10,"F2",TONES['alerta']!.ink);}
   pages.forEach((page,i)=>{p=page;footer(i+1,pages.length,i===0);});
   // Objetos PDF e xref com offsets em bytes; o JPEG não é recompactado.
   const objects:Uint8Array[]=[];

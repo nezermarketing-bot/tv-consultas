@@ -249,7 +249,7 @@ export const getPdfUrl = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<{ url: string | null; message: string }> => {
     const { actor, db, r } = await loadRequestFor(context.userId, data.id);
-    if (!canViewResult(actor, r)) return { url: null, message: "Seu papel não permite acessar o relatório." };
+    if (actor.role !== "admin" || !canViewResult(actor, r)) return { url: null, message: "O documento original é restrito à administração." };
     const { data: rep } = await db.from("private_reports").select("storage_path").eq("request_id", r.id).maybeSingle();
     let path = rep?.storage_path ?? null;
     if (!path) {
@@ -317,7 +317,6 @@ export const getInstitutionalReport = createServerFn({ method: "POST" })
         verdict:result.veredito as import("./institutional-report").ReportInput["verdict"],
         score:result.score,indicators:result.indicadores as import("./institutional-report").ReportInput["indicators"],
         tables:result.tabelas as import("./institutional-report").ReportInput["tables"],diagnostic:result.diagnostico,
-        source:r.provider==="partnerhub"?"Partner Hub — "+r.product_name:r.provider,
       } satisfies import("./institutional-report").ReportInput,
     };
   });
