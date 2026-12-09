@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { parseDocument } from "./documents";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { admin, audit, getSettings, requireActor, requireRole } from "./actor.server";
 import { canAccessRequest, canCreateConsultation, canReconcile, canViewResult, isAuthorizationActive } from "./authz";
@@ -15,14 +16,16 @@ const ACTIVE: ConsultationStatus[] = ["draft", "reserved", "submitted", "process
 
 const createSchema = z.object({
   idempotencyKey: z.string().uuid(),
-  customerId: z.string().uuid(),
+  customerId: z.string().uuid().optional(),
+  document: z.string().max(20).optional(),
+  expectedPriceCents: z.number().int().nonnegative().optional(),
   productSlug: z.string().regex(/^[a-z0-9-]{1,64}$/),
   finalidade: z.enum(["analise_credito", "cadastro_cliente", "cobranca", "outra"]),
   finalidadeDescricao: z.string().trim().max(200).optional(),
   autorizacaoConfirmada: z.boolean(),
   confirmCharge: z.literal(true),
   confirmReconsulta: z.boolean().optional(),
-}).refine((d) => d.finalidade !== "outra" || (d.finalidadeDescricao ?? "").length > 0, { message: "Descreva a finalidade (máx. 200 caracteres)." });
+}).refine((d) => Boolean(d.customerId) !== Boolean(d.document), { message: "Informe um cliente ou documento." }).refine((d) => !d.document || d.expectedPriceCents !== undefined, { message: "Confirme o preço da consulta." }).refine((d) => d.finalidade !== "outra" || (d.finalidadeDescricao ?? "").length > 0, { message: "Descreva a finalidade (máx. 200 caracteres)." });
 
 export type CreateResult =
   | { kind: "done"; id: string; status: ConsultationStatus; message: string }
@@ -47,12 +50,44 @@ export const createConsultation = createServerFn({ method: "POST" })
       return { kind: "done", id: existing.id, status: existing.status as ConsultationStatus, message: "Solicitação já registrada (nenhuma nova cobrança)." };
     }
 
-    const { data: cust } = await db.from("customer_records").select("id, org_id, partner_account_id, document_type, document_canonical, document_masked, is_sandbox").eq("id", data.customerId).maybeSingle();
-    if (!cust || cust.org_id !== actor.orgId) return { kind: "error", message: "Cliente não encontrado." };
-    if (actor.role === "parceiro" && cust.partner_account_id !== actor.partnerAccountId) return { kind: "error", message: "Cliente não encontrado." };
-    const { data: auths } = await db.from("customer_authorizations").select("id, purpose, revoked_at, expires_at").eq("customer_id", cust.id);
-    const auth = (auths ?? []).find((a) => a.purpose === data.finalidade && isAuthorizationActive(a));
-    if (!auth) return { kind: "error", message: "Não há autorização ativa deste cliente para a finalidade escolhida." };
+    // Consulta direta limitada a fixtures no sandbox: não cria consentimento fictício.
+    const doc = data.document ? parseDocument(data.document, { allowAlphanumericCnpj: false }) : null;
+    if (data.document && (!doc || !isSandboxFixture(doc.canonical))) return { kind: "error", message: "Informe um documento válido de teste. Não use documentos de clientes reais no sandbox." };
+    if (actor.role === "parceiro" && !actor.partnerAccountId) return { kind: "error", message: "Vínculo de parceiro indisponível." };
+    const scope = actor.role === "parceiro" ? actor.partnerAccountId : null;
+    const fields = "id, org_id, partner_account_id, document_type, document_canonical, document_masked, is_sandbox" as const;
+    let cust = data.customerId ? (await db.from("customer_records").select(fields).eq("id", data.customerId).maybeSingle()).data : null;
+    if (data.customerId && (!cust || cust.org_id !== actor.orgId || (actor.role === "parceiro" && cust.partner_account_id !== scope))) return { kind: "error", message: "Cliente não encontrado." };
+    if (doc) {
+      // Busca exclusivamente no vínculo do ator; não reutiliza cadastros de outros parceiros.
+      const base = db.from("customer_records").select(fields).eq("org_id", actor.orgId).eq("document_canonical", doc.canonical).eq("is_sandbox", true);
+      const lookup = await (scope ? base.eq("partner_account_id", scope) : base.is("partner_account_id", null)).order("created_at").limit(1).maybeSingle();
+      if (lookup.error) throw new Error("Falha ao localizar documento.");
+      cust = lookup.data;
+      if (!cust) {
+        // UUID determinístico para a criação concorrente do mesmo vínculo em sandbox.
+        const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([actor.orgId, scope, doc.canonical, "sandbox-direct-v1"]))));
+        bytes[6] = (bytes[6]! & 15) | 80;
+        bytes[8] = (bytes[8]! & 63) | 128;
+        const hex = Array.from(bytes.slice(0,16), x => x.toString(16).padStart(2,"0")).join("");
+        const id = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+        const ins = await db.from("customer_records").insert({id, org_id: actor.orgId, partner_account_id: scope, document_type: doc.type, document_canonical: doc.canonical, document_masked: doc.masked, name: "Documento de teste " + doc.masked, is_sandbox: true, created_by: actor.userId}).select(fields).single();
+        if (ins.error && ins.error.code !== "23505") throw new Error("Falha ao registrar documento de teste.");
+        if (ins.data) cust = ins.data;
+        else {
+          const retry = db.from("customer_records").select(fields).eq("org_id", actor.orgId).eq("document_canonical",doc.canonical).eq("is_sandbox",true);
+          cust = (await (scope ? retry.eq("partner_account_id",scope) : retry.is("partner_account_id",null)).order("created_at").limit(1).maybeSingle()).data;
+        }
+      }
+    }
+    if (!cust || cust.org_id !== actor.orgId || (doc && cust.partner_account_id !== scope)) return { kind: "error", message: "Documento não encontrado." };
+    let authId: string | null = null;
+    if (!doc) {
+      const { data: auths } = await db.from("customer_authorizations").select("id, purpose, revoked_at, expires_at").eq("customer_id", cust.id).eq("org_id", actor.orgId);
+      const auth = (auths ?? []).find((a) => a.purpose === data.finalidade && isAuthorizationActive(a));
+      if (!auth) return { kind: "error", message: "Não há autorização ativa deste cliente para a finalidade escolhida." };
+      authId = auth.id;
+    }
 
     const { data: prod } = await db.from("provider_catalog").select("id, slug, nome, documentos, pede_autorizacao, cost_cents, active").eq("provider", "partnerhub").eq("environment", env).eq("slug", data.productSlug).maybeSingle();
     if (!prod || !prod.active) return { kind: "error", message: "Produto indisponível. Sincronize o catálogo." };
@@ -62,6 +97,7 @@ export const createConsultation = createServerFn({ method: "POST" })
     const { data: prices } = await db.from("product_prices").select("partner_account_id, sale_price_cents").eq("org_id", actor.orgId).eq("catalog_id", prod.id);
     const price = (prices ?? []).find((p) => p.partner_account_id !== null && p.partner_account_id === cust.partner_account_id) ?? (prices ?? []).find((p) => p.partner_account_id === null);
     if (!price) return { kind: "error", message: "Preço de venda ainda não configurado pelo administrador para este produto." };
+    if (data.expectedPriceCents !== undefined && price.sale_price_cents !== data.expectedPriceCents) return { kind: "error", message: "O preço mudou. Atualize a central e confirme o novo valor." };
 
     if (env === "test" && (!cust.is_sandbox || !isSandboxFixture(cust.document_canonical))) {
       return { kind: "error", message: "No sandbox só é permitido consultar os documentos de teste documentados." };
@@ -86,7 +122,7 @@ export const createConsultation = createServerFn({ method: "POST" })
 
     // Persistir intenção ANTES do POST.
     const { data: req, error: insErr } = await db.from("consultation_requests").insert({
-      org_id: actor.orgId, partner_account_id: cust.partner_account_id, customer_id: cust.id, authorization_id: auth.id, catalog_id: prod.id, wallet_id: wallet.id,
+      org_id: actor.orgId, partner_account_id: cust.partner_account_id, customer_id: cust.id, authorization_id: authId, catalog_id: prod.id, wallet_id: wallet.id,
       environment: env, product_slug: prod.slug, product_name: prod.nome, idempotency_key: data.idempotencyKey, finalidade: data.finalidade,
       finalidade_descricao: data.finalidade === "outra" ? (data.finalidadeDescricao ?? null) : null, autorizacao_enviada: prod.pede_autorizacao,
       document_type: cust.document_type, document_masked: cust.document_masked, price_cents: price.sale_price_cents, cost_cents: prod.cost_cents,
@@ -96,7 +132,7 @@ export const createConsultation = createServerFn({ method: "POST" })
       if (insErr?.code === "23505") return { kind: "error", message: "Solicitação duplicada." };
       throw new Error("Falha ao registrar a solicitação.");
     }
-    await audit(actor, "consulta.criada", "consultation_request", req.id, { produto: prod.slug, finalidade: data.finalidade, ambiente: env, reconsulta: Boolean(prior) });
+    await audit(actor, "consulta.criada", "consultation_request", req.id, { produto: prod.slug, finalidade: data.finalidade, ambiente: env, reconsulta: Boolean(prior), consulta_direta: Boolean(doc), autorizacao_teste_confirmada: data.autorizacaoConfirmada });
 
     const { data: rsv, error: rsvErr } = await db.rpc("wallet_reserve", { _request_id: req.id, _actor: actor.userId });
     const rsvObj = rsv as { ok?: boolean; erro?: string } | null;

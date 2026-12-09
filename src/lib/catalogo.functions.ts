@@ -54,11 +54,18 @@ export const setPrice = createServerFn({ method: "POST" })
     const actor = await requireActor(context.userId);
     requireRole(actor, canManage(actor));
     const db = await admin();
+    if (data.partnerAccountId) {
+      const {data: p,error} = await db.from("partner_accounts").select("id").eq("id",data.partnerAccountId).eq("org_id",actor.orgId).eq("active",true).maybeSingle();
+      if(error || !p) throw new Error("Parceiro indisponível nesta organização.");
+    }
+    const {data: product,error: productError} = await db.from("provider_catalog").select("id").eq("id",data.catalogId).eq("environment","test").eq("active",true).maybeSingle();
+    if(productError || !product) throw new Error("Produto indisponível no sandbox.");
     let q = db.from("product_prices").select("id").eq("org_id", actor.orgId).eq("catalog_id", data.catalogId);
     q = data.partnerAccountId ? q.eq("partner_account_id", data.partnerAccountId) : q.is("partner_account_id", null);
     const { data: ex } = await q.maybeSingle();
-    if (ex) await db.from("product_prices").update({ sale_price_cents: data.salePriceCents, updated_by: actor.userId, updated_at: new Date().toISOString() }).eq("id", ex.id);
-    else await db.from("product_prices").insert({ org_id: actor.orgId, catalog_id: data.catalogId, partner_account_id: data.partnerAccountId, sale_price_cents: data.salePriceCents, updated_by: actor.userId });
+    const result = ex ? await db.from("product_prices").update({ sale_price_cents: data.salePriceCents, updated_by: actor.userId, updated_at: new Date().toISOString() }).eq("id", ex.id)
+    : await db.from("product_prices").insert({ org_id: actor.orgId, catalog_id: data.catalogId, partner_account_id: data.partnerAccountId, sale_price_cents: data.salePriceCents, updated_by: actor.userId });
+    if (result.error) throw new Error("Não foi possível salvar o preço.");
     await audit(actor, "preco.definido", "product_price", data.catalogId, { parceiro: data.partnerAccountId, centavos: data.salePriceCents });
     return { message: "Preço de sandbox salvo (não homologado para produção)." };
   });

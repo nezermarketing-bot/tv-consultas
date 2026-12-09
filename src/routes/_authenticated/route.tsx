@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { BarChart3, BookOpen, Building2, ClipboardList, FileSearch, History, LogOut, Plug, ScrollText, Settings, Users, Wallet } from "lucide-react";
@@ -22,11 +23,11 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 const NAV: { to: string; label: string; icon: typeof BarChart3; roles: Role[] }[] = [
-  { to: "/dashboard", label: "Dashboard", icon: BarChart3, roles: ["admin", "financeiro", "operador", "parceiro"] },
-  { to: "/consultas/nova", label: "Nova consulta", icon: FileSearch, roles: ["admin", "operador", "parceiro"] },
-  { to: "/consultas", label: "Histórico", icon: History, roles: ["admin", "financeiro", "operador", "parceiro"] },
+  { to: "/consultas/nova", label: "Central de Consultas", icon: FileSearch, roles: ["admin", "operador", "parceiro"] },
+  { to: "/dashboard", label: "Início", icon: BarChart3, roles: ["admin", "financeiro", "operador", "parceiro"] },
+  { to: "/consultas", label: "Minhas consultas", icon: History, roles: ["admin", "financeiro", "operador", "parceiro"] },
   { to: "/clientes", label: "Clientes", icon: Users, roles: ["admin", "operador", "parceiro"] },
-  { to: "/catalogo", label: "Catálogo", icon: BookOpen, roles: ["admin", "financeiro", "operador", "parceiro"] },
+  { to: "/catalogo", label: "Catálogo", icon: BookOpen, roles: ["admin"] },
   { to: "/carteira", label: "Carteira", icon: Wallet, roles: ["admin", "financeiro", "parceiro"] },
   { to: "/parceiros", label: "Parceiros", icon: Building2, roles: ["admin"] },
   { to: "/financeiro", label: "Financeiro", icon: ClipboardList, roles: ["admin", "financeiro"] },
@@ -41,6 +42,13 @@ function Layout() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.add("dark");
+    return () => { if (!wasDark) root.classList.remove("dark"); };
+  }, []);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -98,7 +106,7 @@ function Layout() {
         <SidebarInset>
           <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
             <SidebarTrigger aria-label="Abrir menu" />
-            <div className="ml-auto"><SandboxBadge /></div>
+            <div className="ml-auto flex items-center gap-3"><SandboxBadge /><div className="hidden text-right text-xs sm:block"><p className="font-medium">{actor.fullName || actor.email}</p><p className="text-muted-foreground">{actor.partnerName || actor.orgName}</p></div><Button size="sm" variant="outline" onClick={signOut}><LogOut className="size-4"/> Sair</Button></div>
           </header>
           <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8"><Outlet /></main>
         </SidebarInset>
