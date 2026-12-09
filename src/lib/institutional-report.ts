@@ -1,14 +1,15 @@
 // Relatório derivado; o documento original da fonte permanece intacto.
 // PDF A4, fontes padrão PDF (Times e Helvetica), sem dependências externas.
 export const BRAND_LOGO_URL = "https://tvbancario.com.br/__l5e/assets-v1/4519258f-7777-41c5-8ef2-3206abbbfe63/logo-horizontal.png";
+export type ReportValue = string | number | boolean | null | ReportValue[] | { [key: string]: ReportValue | undefined };
 export interface ReportInput {
   product: string; titular: string | null; document: string; protocol: string;
   purpose: string; date: string; test: boolean; status: string;
   verdict: { tom: string; titulo: string; texto: string } | null;
-  score: unknown;
+  score: ReportValue;
   indicators: { rotulo: string; valor: string; tom?: string }[];
-  tables: { titulo: string; colunas: string[]; linhas: unknown[][]; total?: unknown }[];
-  diagnostic: unknown;
+  tables: { titulo: string; colunas: string[]; linhas: ReportValue[][]; total?: ReportValue }[];
+  diagnostic: ReportValue;
   source: string;
 }
 export interface ReportLogo { jpeg: Uint8Array; width: number; height: number }
