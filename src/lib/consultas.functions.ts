@@ -270,6 +270,49 @@ export const getPdfUrl = createServerFn({ method: "POST" })
     return { url: signed?.signedUrl ?? null, message: signed ? "Link válido por 60 segundos." : "Falha ao gerar link." };
   });
 
+
+// Exportação institucional utiliza somente dados autorizados e a marca oficial pública.
+// Não envia documento, protocolo nem chave de API ao servidor de assets.
+export const getInstitutionalReport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { actor, db, r } = await loadRequestFor(context.userId, data.id);
+    if (!canViewResult(actor, r) || !["success", "no_records"].includes(r.status)) throw new Error("Relatório indisponível.");
+    const { data: result, error } = await db.from("consultation_results").select("titular, veredito, score, indicadores, tabelas, diagnostico, teste, retention_until").eq("request_id", r.id).eq("org_id",actor.orgId).maybeSingle();
+    if (error || !result || (result.retention_until && new Date(result.retention_until) <= new Date())) throw new Error("Resultado indisponível ou fora do prazo de retenção.");
+    const { BRAND_LOGO_URL } = await import("./institutional-report");
+    const { FINALIDADES, formatDateTime } = await import("./format");
+    const response = await fetch(BRAND_LOGO_URL, { redirect: "error", signal: AbortSignal.timeout(10000) });
+    const mime = (response.headers.get("content-type") ?? "").split(";")[0]!;
+    if (!response.ok || !["image/webp","image/png","image/jpeg"].includes(mime)) throw new Error("Não foi possível carregar a logo oficial. Tente novamente.");
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("Logo oficial indisponível.");
+    const chunks: Uint8Array[] = []; let size = 0;
+    while (true) {
+      const {done,value} = await reader.read(); if(done)break;
+      size+=value.length;
+      if(size>2_000_000){await reader.cancel();throw new Error("Arquivo de marca excede o limite.");}
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);let at=0;
+    for(const c of chunks){bytes.set(c,at);at+=c.length;}
+    let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    await audit(actor,"pdf.institucional.solicitado","consultation_request",r.id,{});
+    return {
+      logoDataUrl: "data:"+mime+";base64,"+btoa(binary),
+      report: {
+        product:r.product_name,titular:result.titular,document:r.document_masked,protocol:r.provider_protocol??r.id,
+        purpose:FINALIDADES[r.finalidade as keyof typeof FINALIDADES]+(r.finalidade_descricao?" — "+r.finalidade_descricao:""),
+        date:formatDateTime(r.completed_at??r.created_at),test:r.environment==="test"||result.teste,status:r.status,
+        verdict:result.veredito as import("./institutional-report").ReportInput["verdict"],
+        score:result.score,indicators:result.indicadores as import("./institutional-report").ReportInput["indicators"],
+        tables:result.tabelas as import("./institutional-report").ReportInput["tables"],diagnostic:result.diagnostico,
+        source:r.provider==="partnerhub"?"Partner Hub — "+r.product_name:r.provider,
+      } satisfies import("./institutional-report").ReportInput,
+    };
+  });
+
 export const searchReconciliation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
