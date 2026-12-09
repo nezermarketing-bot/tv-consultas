@@ -11,8 +11,9 @@ export const listCatalog = createServerFn({ method: "GET" })
     const actor = await requireActor(context.userId);
     const settings = await getSettings(actor.orgId);
     const db = await admin();
-    const { data: items } = await db.from("provider_catalog").select("id, slug, nome, categoria, descricao, documentos, pede_autorizacao, cost_cents, active, synced_at, environment").eq("provider", "partnerhub").eq("environment", settings.active_environment).order("nome");
-    const { data: prices } = await db.from("product_prices").select("catalog_id, partner_account_id, sale_price_cents").eq("org_id", actor.orgId);
+    const { data: items,error:itemsError } = await db.from("provider_catalog").select("id, slug, nome, categoria, descricao, documentos, pede_autorizacao, cost_cents, active, synced_at, environment").eq("provider", "partnerhub").eq("environment", settings.active_environment).order("nome");
+    const { data: prices,error:pricesError } = await db.from("product_prices").select("catalog_id, partner_account_id, sale_price_cents").eq("org_id", actor.orgId);
+    if(itemsError||pricesError)throw new Error("Não foi possível carregar o catálogo.");
     return (items ?? []).map((i) => {
       const mine = (prices ?? []).filter((p) => p.catalog_id === i.id);
       const partnerPrice = actor.partnerAccountId ? mine.find((p) => p.partner_account_id === actor.partnerAccountId) : undefined;
@@ -40,9 +41,12 @@ export const syncCatalog = createServerFn({ method: "POST" })
     const db = await admin();
     const now = new Date().toISOString();
     const rows = res.data.map((p) => ({ provider: "partnerhub", environment: settings.active_environment, slug: p.slug, nome: p.nome, categoria: p.categoria, descricao: p.descricao, documentos: p.documentos, pede_autorizacao: p.pedeAutorizacao, cost_cents: p.precoCentavos, active: true, synced_at: now }));
-    if (rows.length) await db.from("provider_catalog").upsert(rows, { onConflict: "provider,environment,slug" });
+    if(!rows.length)return {ok:false,message:"O fornecedor retornou catálogo vazio; catálogo anterior preservado."};
+    const {error:upsertError}=await db.from("provider_catalog").upsert(rows, { onConflict: "provider,environment,slug" });
+    if(upsertError)return {ok:false,message:"Falha ao sincronizar; catálogo anterior não foi desativado."};
     const slugs = rows.map((r) => r.slug);
-    await db.from("provider_catalog").update({ active: false }).eq("provider", "partnerhub").eq("environment", settings.active_environment).not("slug", "in", `(${slugs.map((s) => `"${s}"`).join(",") || '""'})`);
+    const {error:disableError}=await db.from("provider_catalog").update({ active: false }).eq("provider", "partnerhub").eq("environment", settings.active_environment).not("slug", "in", `(${slugs.map((s) => `"${s}"`).join(",") || '""'})`);
+    if(disableError)return {ok:false,message:"Catálogo parcialmente atualizado; revisão necessária."};
     await audit(actor, "catalogo.sincronizado", "provider_catalog", null, { produtos: rows.length });
     return { ok: true, message: `${rows.length} produto(s) sincronizado(s) do fornecedor.` };
   });
