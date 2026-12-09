@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { buildInstitutionalPdf, BRAND_LOGO_URL, type ReportInput } from "../lib/institutional-report";
+import { buildInstitutionalPdf, GROUP_LOGO_DATA_URL, type ReportInput } from "../lib/institutional-report";
 const input: ReportInput = {product:"BACEN / SCR",titular:"PESSOA FICTÍCIA DE TESTE",document:"***.456.789-**",protocol:"6",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições",texto:"Dados fictícios de teste."},score:null,indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40"}],tables:[{titulo:"Pendências",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null};
 // Bytes sintéticos somente para validar estrutura PDF, não para verificar renderização JPEG.
 const logo={jpeg:new Uint8Array([255,216,255,217]),width:1,height:1};
 describe("PDF institucional",()=>{
-  it("usa a URL de marca do site oficial e não omite informações essenciais",()=>{
-    expect(BRAND_LOGO_URL).toMatch(/^https:\/\/tvbancario\.com\.br\//);
+  it("usa a marca Group incorporada e não omite informações essenciais",()=>{
+    expect(GROUP_LOGO_DATA_URL).toMatch(/^data:image\/webp;base64,/);
     const pdf=new TextDecoder().decode(buildInstitutionalPdf(input,logo));
     expect(pdf.startsWith("%PDF-1.4")).toBe(true);
-    expect(pdf).toContain("THIAGO VIEIRA");
+    expect(pdf).toContain("THIAGO VIEIRA GROUP");
+    expect(pdf).not.toContain("ADVOCACIA BANC");
     expect(pdf).toContain("TESTE-0001");
     expect(pdf).toContain("TESTE-0002");
     expect(pdf).toContain("R$ 1.850,40");
@@ -33,20 +35,21 @@ describe("PDF institucional",()=>{
   it("não emite documento sem logo",()=>{expect(()=>buildInstitutionalPdf(input,{...logo,jpeg:new Uint8Array()})).toThrow();});
 });
 
-// Regressão da incompatibilidade observada no runtime Cloudflare.
-it("busca logo com redirect manual e bloqueia redirecionamentos",()=>{
-  const source=readFileSync(resolve(process.cwd(), "src/lib/consultas.functions.ts"), "utf8");
-  expect(source).toContain('fetch(BRAND_LOGO_URL, { redirect: "manual"');
-  expect(source).toContain('response.type === "opaqueredirect"');
-  expect(source).toContain('response.status >= 300 && response.status < 400');
-  expect(source).not.toContain('fetch(BRAND_LOGO_URL, { redirect: "error"');
+it("incorpora a marca enviada sem fetch externo e sem substituir a marca do CRM",()=>{
+ const source=readFileSync(resolve(process.cwd(),"src/lib/consultas.functions.ts"),"utf8");
+ expect(source).toContain("logoDataUrl: GROUP_LOGO_DATA_URL");
+ expect(source).not.toContain("fetch(BRAND_LOGO_URL");
+ const bytes=Buffer.from(GROUP_LOGO_DATA_URL.split(",")[1]!,"base64");
+ expect(bytes.length).toBe(3574);
+ expect(createHash("sha256").update(bytes).digest("hex")).toBe("65552a9c99a20c2f7fbb22c34bd7ca8946cae6a9367809a50b88a17287ec9765");
 });
 
 describe("Família premium de relatórios",()=>{
   const products=["Diagnóstico Nacional de Dívidas","SPC/Serasa","Serasa","Boa Vista","Cenprot","Rating","Processos Judiciais","Cadin","BACEN / SCR","Dívidas Multi CPF PRO","QUOD"];
   it.each(products)("gera o template compartilhado para %s sem inventar score",product=>{
     const pdf=new TextDecoder().decode(buildInstitutionalPdf({...input,product,score:null,verdict:null,indicators:[],tables:[],diagnostic:null,status:"no_records"},logo));
-    expect(pdf).toContain("THIAGO VIEIRA");
+    expect(pdf).toContain("THIAGO VIEIRA GROUP");
+    expect(pdf).not.toContain("ADVOCACIA BANC");
     expect(pdf).toContain("Resumo executivo");
     expect(pdf).not.toMatch(/partner\s*hub|partner consultas|PDF original|original arquivado|Fonte dos dados/i);
     expect(pdf).toContain("Nada consta na consulta");
