@@ -67,7 +67,7 @@ const TONES:Record<string,{label:string;ink:string;fill:string}>={
   negativo:{label:"Desfavorável",ink:"0.54 0.15 0.18",fill:"0.99 0.93 0.93"},
   neutro:{label:"Informativo",ink:BLUE,fill:SOFT},
 };
-const toneFor=(v?:string)=>v&&TONES[v]?TONES[v]!:TONES.neutro!;
+const toneFor=(v?:string)=>v&&TONES[v]?TONES[v]!:TONES['neutro']!;
 const productFamily=(name:string)=>{
   const n=name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   if(/bacen|scr/.test(n))return "SISTEMA FINANCEIRO";
@@ -106,7 +106,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     right("RELATÓRIO DE CONSULTA",W-M,19,9,"F2",WHITE);
     right(r.document,W-M,36,9,"F1","0.82 0.86 0.90");
     rect(0,74,W,2,GOLD);y=99;
-    if(r.test){rect(M,y,CW,21,TONES.alerta!.fill);rect(M,y,3,21,TONES.alerta!.ink);text("AMBIENTE DE TESTE — DADOS FICTÍCIOS",M+10,y+5,9,"F2",TONES.alerta!.ink);y+=33;}
+    if(r.test){rect(M,y,CW,21,TONES['alerta']!.fill);rect(M,y,3,21,TONES['alerta']!.ink);text("AMBIENTE DE TESTE — DADOS FICTÍCIOS",M+10,y+5,9,"F2",TONES['alerta']!.ink);y+=33;}
   }
   function ensure(h:number){if(y+h>bottom)bodyPage();}
   function line(s:string,size=10,font="F1",color=INK,indent=0,justify=false){
@@ -132,7 +132,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     ensure(24+Math.min(labelLines.length,3)*12);
     line(k,9,"F2",MUTED);line(value,11,"F1",INK);y+=6;
   }
-  type Metric={label:string;value:unknown;tone?:string};
+  type Metric={label:string;value:unknown;tone?:string | undefined};
   function metricGrid(metrics:Metric[],compact=false){
     const gap=12,w=(CW-gap)/2,pad=12;
     for(let i=0;i<metrics.length;i+=2){
@@ -256,7 +256,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   verdict();
   const metrics:Metric[]=[];
   if(r.score!=null){
-    if(typeof r.score==="object"&&!Array.isArray(r.score)&&r.score.valor!=null)metrics.push({label:"Score informado",value:r.score.valor});
+    if(typeof r.score==="object"&&!Array.isArray(r.score)&&r.score['valor']!=null)metrics.push({label:"Score informado",value:r.score['valor']});
     else if(typeof r.score!=="object")metrics.push({label:"Score informado",value:r.score});
   }
   metrics.push(...r.indicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})));
@@ -278,7 +278,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   line("Fonte dos dados: "+r.source+". Relatório institucional derivado do resultado estruturado recebido; não é o PDF original da fonte. Campos adicionais podem constar apenas no original arquivado.",10,"F1",INK,0,true);
   y+=5;
   line("Documento confidencial, de uso restrito à finalidade informada. Os registros refletem a consulta na data indicada e podem mudar. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).",10,"F1",INK,0,true);
-  if(r.test){y+=5;line("ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.",10,"F2",TONES.alerta!.ink);}
+  if(r.test){y+=5;line("ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.",10,"F2",TONES['alerta']!.ink);}
   pages.forEach((page,i)=>{p=page;footer(i+1,pages.length,i===0);});
   // Objetos PDF e xref com offsets em bytes; o JPEG não é recompactado.
   const objects:Uint8Array[]=[];
