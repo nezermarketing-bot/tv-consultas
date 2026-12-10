@@ -24,9 +24,13 @@ jobs:
           for pdf in report-preview/*.pdf; do
             pdfinfo "$pdf"
             pdftotext "$pdf" "${pdf%.pdf}.txt"
-            pdftoppm -f 1 -l 2 -r 110 -png "$pdf" "${pdf%.pdf}"
+            pdftoppm -r 110 -png "$pdf" "${pdf%.pdf}"
           done
           grep -q 'CONTRATO-89' report-preview/03-registros-extensos.txt
+          grep -q 'Comparativo financeiro por base' report-preview/04-cinco-bases-premium.txt
+          grep -q 'CENPROT' report-preview/04-cinco-bases-premium.txt
+          ! grep -q '0 / veredito / tom' report-preview/04-cinco-bases-premium.txt
+          ! grep -q '9.252,00' report-preview/04-cinco-bases-premium.txt
       - uses: actions/upload-artifact@v4
         with:
           name: amostras-relatorios-premium
