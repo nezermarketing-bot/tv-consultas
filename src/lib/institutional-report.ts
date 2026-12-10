@@ -276,7 +276,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     text("PENDÊNCIAS / VALOR INFORMADO",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2"),pending=b.indicators.find(i=>i.rotulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="pendencias financeiras");
-      const vals=wrap(pending?.valor??"Não informado",10,203,"F2"),h=Math.max(45,17+Math.max(name.length,vals.length)*14);
+      const rawVals=wrap(pending?.valor??"Não informado",10,203,"F2");
+      const vals=rawVals.length>2?["Consultar análise individual"]:rawVals,h=Math.max(45,17+Math.max(name.length,vals.length)*14);
       ensure(h);rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
       name.forEach((v,j)=>text(v,M+10,y+9+j*14,11,"F2",INK));
       vals.forEach((v,j)=>text(v,M+182,y+9+j*14,10,"F2",INK));
@@ -330,8 +331,10 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const extraTables=r.tables.filter(t=>!bases.some(b=>t.titulo.startsWith(b.name+" — ")));
     if(extraIndicators.length||extraTables.length){section("Informações adicionais");if(extraIndicators.length)metricGrid(extraIndicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);for(const t of extraTables)table(t);}
     bodyPage();section("Identificação e rastreabilidade");
-    metricGrid([{label:"Titular",value:r.titular},{label:"Documento consultado",value:r.document},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose}],true);
-    pair("Protocolo do relatório",r.protocol);pair("Produto",r.product);
+    const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data da consulta",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol],["Produto",r.product]] as const;
+    for(const [k,v] of identity){
+      const ls=wrap(v,10,CW-145,"F1"),h=Math.max(22,10+ls.length*13);ensure(h+1);rect(M,y,CW,h,WHITE);text(k,M+9,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+135,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;
+    }
     section("Orientações para conferência");
     const steps=[
       ["01","Conferir os registros","Verifique se reconhece as informações. Em caso de divergência, solicite esclarecimentos diretamente à base ou ao responsável pelo registro."],
@@ -339,7 +342,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       ["03","Planejar a regularização","Avalie as condições oferecidas pelos credores e preserve comprovantes de eventual acordo. A atualização dos registros pode não ser imediata."]
     ] as const;
     for(const [n,title,desc] of steps){ensure(60);text(n,M,y+1,12,"F2",GOLD);line(title,12,"F2",INK,30);line(desc,10,"F1",MUTED,30);y+=7;}
-    if(r.test)editorialNote("Validação de ambiente","Este documento foi gerado com dados fictícios. Nenhuma regularização deve ser realizada com base neste exemplo.",amber);
+    // The permanent test banner and final legal notice already communicate sandbox limitations.
   }
 
   // Capa editorial: geometria vetorial discreta, logo oficial e identificação.
