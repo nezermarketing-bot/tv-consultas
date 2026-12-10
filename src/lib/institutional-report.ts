@@ -1,3 +1,4 @@
+import { D6_NAME } from "./five-bases";
 import { isRating, ratingModel } from "./rating-report";
 import { fiveBaseReport, coverage, brl, type BaseReport } from "./five-bases-report";
 // Relatório derivado; o documento original da fonte permanece intacto.
@@ -81,7 +82,7 @@ const productFamily=(name:string)=>{
 };
 export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array {
   if(!logo.jpeg.length||logo.width<=0||logo.height<=0)throw new Error("Logo institucional indisponível.");
-  const bundle=fiveBaseReport(r),rating=isRating(r);
+  const bundle=fiveBaseReport(r),rating=isRating(r),d6=r.product===D6_NAME;
   const pages:string[][]=[];
   let p:string[]=[],y=0,sectionCount=0;
   const bottom=H-BOTTOM;
@@ -153,7 +154,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     for(let i=0;i<metrics.length;i+=2){
       const group=metrics.slice(i,i+2);
       const info=group.map(c=>{
-        const size=rating?(compact?13:16):(compact?11:15), step=rating?(compact?17:20):(compact?15:19);
+        const size=(rating||d6)?(compact?13:16):(compact?11:15), step=(rating||d6)?(compact?17:20):(compact?15:19);
         const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
         const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
         return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
@@ -165,7 +166,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       }
       const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
       info.forEach((a,j)=>{
-        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);if(rating)rect(x,y,w,3,a.t?.ink??GOLD);else rect(x,y,3,h,a.t?.ink??GOLD);
+        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);if(rating||d6)rect(x,y,w,3,a.t?.ink??GOLD);else rect(x,y,3,h,a.t?.ink??GOLD);
         a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
         const vtop=y+14+a.lbl.length*12;
         a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
@@ -238,6 +239,38 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
 
   // Editorial treatment for the composite. Never sum overlapping records or infer a risk score.
+
+  function d6Map(bases:BaseReport[]){
+    section("Mapa das seis bases");
+    line("Cobertura prevista de seis bases em cinco consultas. SPC e Serasa compartilham um único retorno.",10,"F1",MUTED);
+    ensure(354);
+    const cx=W/2,cy=y+171;
+    const circle=(x:number,top:number,rad:number,fill:string,stroke:string,w=1)=>{
+      const k=rad*0.55228475,yy=H-top;
+      p.push(fill+" rg "+stroke+" RG "+w+" w "+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c B");
+    };
+    const center=(v:string,x:number,t:number,size:number,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
+    rect(M,y,CW,346,NAVY);outline(M,y,CW,346,GOLD);
+    circle(cx,cy,110,NAVY,"0.22 0.31 0.40",0.8);
+    const nodes=[{name:"SERASA",key:"SPC/Serasa",group:true},{name:"SPC",key:"SPC/Serasa",group:true},{name:"BOA VISTA",key:"SCPC / Boa Vista",group:false},{name:"QUOD",key:"QUOD",group:false},{name:"CENPROT",key:"CENPROT",group:false},{name:"CADIN",key:"CADIN",group:false}];
+    const points=nodes.map((n,i)=>({n,x:cx+112*Math.sin(i*Math.PI/3),t:cy-112*Math.cos(i*Math.PI/3)}));
+    for(const pt of points)segment(cx,cy,pt.x,pt.t,"0.32 0.41 0.50",0.7);
+    const first=points[0]!,second=points[1]!;
+    segment(first.x,first.t,second.x,second.t,GOLD,1.4);
+    circle(cx,cy,50,NAVY,GOLD,1.6);
+    center("D6",cx,cy-27,34,"F2",GOLD);
+    center("INTELLIGENCE",cx,cy+14,8,"F2",WHITE);
+    for(const pt of points){
+      const b=bases.find(a=>a.name===pt.n.key),c=b?.informed?GOLD:"0.49 0.57 0.65";
+      circle(pt.x,pt.t,36,BLUE,c,1.2);
+      center(pt.n.name,pt.x,pt.t-10,9,"F2",WHITE);
+      center(pt.n.group?"Combinado":b?.informed?"Informado":"Sem retorno",pt.x,pt.t+4,7.4,"F1","0.82 0.86 0.90");
+    }
+    center("SPC + Serasa: um retorno combinado, sem duplicação de valores.",cx,y+327,9,"F1","0.82 0.86 0.90");
+    y+=360;
+    line("O mapa representa cobertura e disponibilidade de informação, não pontuação ou decisão de crédito.",9,"F1",MUTED);
+    bodyPage();
+  }
   function composite(bases:BaseReport[]){
     const cov=coverage(bases);
     const green=TONES['positivo']!,red=TONES['negativo']!,amber=TONES['alerta']!,neutral=TONES['neutro']!;
@@ -262,18 +295,19 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       text(value,x+12,y+25,27,"F3",WHITE);
       text(sub,x+12,y+60,8,"F1","0.82 0.86 0.90");
     }
+    if(d6)d6Map(bases);
     section("Resumo executivo");
     const headline=cov.negative>0?"Resultados desfavoráveis informados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
     const head=wrap(headline,24,CW-30,"F3"),heroH=49+head.length*28;
     ensure(heroH+10);rect(M,y,CW,heroH,NAVY);rect(M,y,4,heroH,GOLD);
-    text("PANORAMA EXECUTIVO  /  CINCO BASES",M+15,y+12,9,"F2",GOLD);
+    text(d6?"PANORAMA EXECUTIVO  /  D6":"PANORAMA EXECUTIVO  /  CINCO BASES",M+15,y+12,9,"F2",GOLD);
     head.forEach((l,i)=>text(l,M+15,y+30+i*28,24,"F3",WHITE));y+=heroH+12;
     const kw=(CW-20)/3;
-    kpi("BASES COM RETORNO",cov.informed+"/5","Cobertura do relatório",M,kw,GOLD);
-    kpi("DESFAVORÁVEIS",String(cov.negative),"Bases, não dívidas",M+kw+10,kw,red.ink);
+    kpi(d6?"CONSULTAS COM RETORNO":"BASES COM RETORNO",cov.informed+"/5",d6?"Cinco consultas / 6 bases":"Cobertura do relatório",M,kw,GOLD);
+    kpi("DESFAVORÁVEIS",String(cov.negative),d6?"Consultas, não dívidas":"Bases, não dívidas",M+kw+10,kw,red.ink);
     kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=94;
     line("Matriz de resultados",15,"F3");y+=4;
-    rect(M,y,CW,25,NAVY);text("BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
+    rect(M,y,CW,25,NAVY);text(d6?"CONSULTA / BASE":"BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
     text("PENDÊNCIAS / VALOR INFORMADO",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2"),pending=b.indicators.find(i=>i.rotulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="pendencias financeiras");
@@ -287,7 +321,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     y+=12;
     editorialNote("Atenção à sobreposição de registros","Uma mesma dívida pode constar em mais de uma base. Valores e ocorrências não foram somados. Resultados favoráveis não garantem aprovação de crédito.",amber);
     bodyPage();section("Painel analítico");
-    line("Comparativo financeiro por base",17,"F3");line("Valor de pendências financeiras explicitamente informado em cada consulta.",10,"F1",MUTED);
+    line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");line("Valor de pendências financeiras explicitamente informado em cada consulta.",10,"F1",MUTED);
     const max=Math.max(0,...bases.map(b=>b.cents??0));
     if(cov.amounts){
       const chartH=5*45+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
@@ -302,7 +336,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       }
       text("Escala proporcional ao maior valor informado; não representa o total de dívidas.",M+12,y+chartH-17,8,"F1",MUTED);y+=chartH+15;
     }else editorialNote("Comparativo indisponível","As consultas não retornaram valores em formato comparável. Consulte os indicadores individuais.");
-    line("Distribuição dos resultados por base",15,"F3");
+    line(d6?"Distribuição dos cinco retornos":"Distribuição dos resultados por base",15,"F3");
     const groups=[{n:cov.negative,name:"Desfavoráveis",color:red.ink},{n:cov.positive,name:"Favoráveis",color:green.ink},{n:cov.attention,name:"Atenção",color:amber.ink},{n:5-cov.negative-cov.positive-cov.attention,name:"Outros / não informados",color:MUTED}];
     ensure(75);let gx=M;for(const g of groups){if(g.n){rect(gx,y,CW*g.n/5,22,g.color);gx+=CW*g.n/5;}}
     y+=31;
@@ -311,13 +345,15 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     }
     y+=52;
     editorialNote("Leitura dos indicadores","A distribuição representa cinco resultados de consultas, não uma nota de risco, probabilidade de inadimplência ou classificação de crédito própria. Scores aparecem somente quando informados.");
-    bodyPage();section("Análise individual por base");
+    bodyPage();section(d6?"Análise individual por consulta":"Análise individual por base");
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),heading=wrap(b.name,17,CW-70,"F3"),h=34+heading.length*21;
       ensure(h+100);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
       text(String(i+1).padStart(2,"0"),M+12,y+12,12,"F2",GOLD);
       heading.forEach((v,j)=>text(v,M+44,y+8+j*21,17,"F3",WHITE));
       text("RESULTADO  /  "+toneText(b).toUpperCase(),M+44,y+h-17,8,"F2",GOLD);y+=h+10;
+      if(d6&&b.name==="SPC/Serasa")line("Retorno combinado: resultados não separados sem discriminação expressa da fonte.",9,"F1",MUTED);
+      if(d6&&b.name==="CADIN")line("Registros informados referentes ao cadastro de débitos do setor público.",9,"F1",MUTED);
       line(b.summary,12,"F2",t.ink);
       if(b.verdictText)line(b.verdictText,10,"F1",INK);
       if(b.indicators.length)metricGrid(b.indicators.map(a=>({label:a.rotulo,value:a.valor,tone:a.tom})),true);
@@ -462,7 +498,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   bounded("Consulta: "+r.date,10,"F1",1,"0.82 0.86 0.90");
   if(r.test){rect(M,H-155,coverW,27,GOLD);text("TESTE — DADOS FICTÍCIOS",M+10,H-148,10,"F2",NAVY);}
   text("THIAGO VIEIRA GROUP | SOLUÇÕES FINANCEIRAS",M,H-108,9,"F2",GOLD);
-  text(bundle?"Relatório analítico institucional • 5 bases":"Inteligência cadastral e financeira",M,H-91,10,"F1","0.82 0.86 0.90");
+  text(d6?"D6 • Inteligência cadastral e financeira":bundle?"Relatório analítico institucional • 5 bases":"Inteligência cadastral e financeira",M,H-91,10,"F1","0.82 0.86 0.90");
   bodyPage();
 
   if(bundle)composite(bundle);
@@ -507,7 +543,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   put("<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(7+i*2)+" 0 R").join(" ")+"] >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+(rating?"Helvetica-Bold":"Times-Bold")+" /Encoding /WinAnsiEncoding >>");
+  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+((rating||d6)?"Helvetica-Bold":"Times-Bold")+" /Encoding /WinAnsiEncoding >>");
   objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+logo.jpeg.length+" >>\nstream\n"),logo.jpeg,enc.encode("\nendstream")]));
   pages.forEach((page,i)=>{const id=7+i*2;put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents "+(id+1)+" 0 R >>");const stream=page.join("\n");put("<< /Length "+enc.encode(stream).length+" >>\nstream\n"+stream+"\nendstream");});
   const parts=[enc.encode("%PDF-1.4\n")];let offset=parts[0]!.length;const offsets=[0];
