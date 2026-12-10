@@ -1,4 +1,4 @@
-import { BUNDLE_NAME, BUNDLE_MEMBERS } from "./five-bases";
+import { BUNDLE_NAME, D6_NAME, BUNDLE_SLUG, D6_SLUG, membersFor } from "./five-bases";
 import type { ReportInput, ReportValue } from "./institutional-report";
 
 type Indicator=ReportInput["indicators"][number];
@@ -23,9 +23,9 @@ export function parsePendingAmount(value:string):{count:number|null;cents:number
 }
 export const brl=(cents:number)=>"R$ "+(cents/100).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 export function fiveBaseReport(r:ReportInput):BaseReport[]|null{
- if(r.product!==BUNDLE_NAME)return null;
+ if(r.product!==BUNDLE_NAME&&r.product!==D6_NAME)return null;
  const rows=Array.isArray(r.diagnostic)?r.diagnostic.map(object).filter((v):v is Dict=>v!==null):[];
- return BUNDLE_MEMBERS.map(b=>{
+ return membersFor(r.product===D6_NAME?D6_SLUG:BUNDLE_SLUG).map(b=>{
   const row=rows.find(x=>x["base"]===b.name),v=object(row?.["veredito"]);
   const headline=r.indicators.find(i=>i.rotulo===b.name);
   const indicators=r.indicators.filter(i=>i.rotulo.startsWith(b.name+" — ")).map(i=>({...i,rotulo:i.rotulo.slice(b.name.length+3)}));
