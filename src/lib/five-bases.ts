@@ -10,7 +10,7 @@ export const BUNDLE_MEMBERS=[
  {slug:"quod",name:"QUOD"},
  {slug:"cenprot",name:"CENPROT"},
 ] as const;
-export const D6_MEMBERS=[...BUNDLE_MEMBERS.slice(1),{slug:"cadin",name:"CADIN"}] as const;
+export const D6_MEMBERS=[BUNDLE_MEMBERS[1],BUNDLE_MEMBERS[2],BUNDLE_MEMBERS[3],BUNDLE_MEMBERS[4],{slug:"cadin",name:"CADIN"}] as const;
 export const D6_BASES=["Serasa","SPC","SCPC / Boa Vista","QUOD","CENPROT","CADIN"] as const;
 export const isBundle=(slug:string)=>slug===BUNDLE_SLUG||slug===D6_SLUG;
 export const membersFor=(slug:string)=>slug===D6_SLUG?D6_MEMBERS:BUNDLE_MEMBERS;
