@@ -1,7 +1,7 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {webcrypto} from "node:crypto";
 import {freshClaim,signBridge,verifyBridge} from "../lib/crm-bridge.server";
-import {bundleProgress,BUNDLE_MEMBERS} from "../lib/five-bases";
+import {bundleProgress,BUNDLE_MEMBERS,D6_MEMBERS,D6_SLUG,D6_NAME} from "../lib/five-bases";
 import {consolidateBundle} from "../lib/five-bases.server";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Diagnóstico cinco bases",()=>{
@@ -17,6 +17,22 @@ describe("Diagnóstico cinco bases",()=>{
   expect(report.relatorio?.indicadores.filter(i=>i.valor==="R$ 100,00")).toHaveLength(5);
   expect(report.relatorio?.veredito?.texto).toContain("não foram somados");
   expect(()=>consolidateBundle("qa",rows.slice(1))).toThrow();
+ });
+});
+describe("D6 versioned composition",()=>{
+ it("requires CADIN, not the redundant Serasa call",()=>{
+  const rows=D6_MEMBERS.map((b,i)=>({slug:b.slug,label:b.name,status:"success",protocol:"d6"+i,updated_at:"2026-12-10",result:{teste:true,situacao:"concluida",relatorio:{titular:"Fixture",veredito:null,score:null,indicadores:[{rotulo:"Pendências",valor:"R$ 100,00"}],tabelas:[]},diagnostico:null}}));
+  expect(rows).toHaveLength(5);
+  expect(rows.map(x=>String(x.slug))).not.toContain("serasa");
+  expect(rows.some(x=>x.slug==="cadin")).toBe(true);
+  expect(bundleProgress(rows,D6_SLUG).ready).toBe(true);
+  expect(bundleProgress(rows).ready).toBe(false);
+  expect(bundleProgress(BUNDLE_MEMBERS.map(b=>({slug:b.slug,status:"success"})),D6_SLUG).ready).toBe(false);
+  const report=consolidateBundle("d6",rows,D6_SLUG);
+  expect(report.produto?.nome).toBe(D6_NAME);
+  expect(report.relatorio?.indicadores.filter(i=>i.valor==="R$ 100,00")).toHaveLength(5);
+  expect(report.relatorio?.indicadores.some(i=>i.rotulo==="CADIN")).toBe(true);
+  expect(report.relatorio?.indicadores.some(i=>i.rotulo==="Serasa")).toBe(false);
  });
 });
 describe("SSO CRM",()=>{

@@ -1,4 +1,4 @@
-import { BUNDLE_NAME, BUNDLE_MEMBERS } from "../src/lib/five-bases";
+import { BUNDLE_NAME, BUNDLE_MEMBERS, D6_NAME, D6_MEMBERS } from "../src/lib/five-bases";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { buildInstitutionalPdf, GROUP_LOGO_DATA_URL, type ReportInput } from "../src/lib/institutional-report";
@@ -12,7 +12,10 @@ const base:ReportInput={product:"Diagnóstico Nacional de Dívidas",titular:"PES
 const five:ReportInput={...base,product:BUNDLE_NAME,protocol:"QA-5-BASES",score:null,tables:[],verdict:{tom:"neutro",titulo:"Cinco bases consultadas",texto:"Não somar valores entre bases."},indicators:BUNDLE_MEMBERS.flatMap(b=>[{rotulo:b.name,valor:"2 restrições (dados fictícios)"},{rotulo:b.name+" — Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"},{rotulo:b.name+" — Protestos",valor:"Nada consta",tom:"positivo"}]),diagnostic:BUNDLE_MEMBERS.map(b=>({base:b.name,veredito:{tom:"negativo",titulo:"2 restrições (dados fictícios)",texto:"Dados fictícios de teste. Somam R$ 1.850,40."},score:null,diagnostico:null}))};
 // Synthetic layout test only; no personal or financial records from reference PDFs.
 const rating:ReportInput={...base,product:"Rating",protocol:"QA-RATING-001",score:{valor:620,maximo:1000},verdict:{tom:"alerta",titulo:"Resultado ilustrativo de análise",texto:"Exemplo exclusivamente sintético para avaliar o design. Não representa decisão de crédito."},indicators:[{rotulo:"Classificação de risco",valor:"BB"},{rotulo:"Pendências financeiras",valor:"2 registros",tom:"negativo"},{rotulo:"Protestos",valor:"Nada consta",tom:"positivo"},{rotulo:"Crédito a vencer",valor:"R$ 8.500,00"},{rotulo:"Crédito vencido",valor:"R$ 500,00",tom:"alerta"},{rotulo:"Comprometimento de renda",valor:"35%"},{rotulo:"Renda presumida",valor:"R$ 6.000,00"},{rotulo:"Capacidade de pagamento",valor:"R$ 900,00"},{rotulo:"Pontualidade de pagamento",valor:"82%"}],diagnostic:null};
+const d6:ReportInput={...five,product:D6_NAME,protocol:"QA-D6",indicators:D6_MEMBERS.flatMap(b=>[{rotulo:b.name,valor:"Consulta concluída"},{rotulo:b.name+" — Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"}]),diagnostic:D6_MEMBERS.map(b=>({base:b.name,veredito:{tom:"negativo",titulo:"Resultado de teste",texto:"Dados sintéticos para homologação."},score:null,diagnostico:null}))};
 const cases:Record<string,ReportInput>={
+ "09-d6-premium":d6,
+ "10-d6-dados-limitados":{...d6,indicators:[],diagnostic:null},
  "07-rating-modern":rating,
  "08-rating-dados-limitados":{...rating,score:null,indicators:[{rotulo:"Pendências financeiras",valor:"2 registros",tom:"negativo"}],tables:[],diagnostic:null},
  "04-cinco-bases-premium":five,

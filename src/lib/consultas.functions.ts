@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { BUNDLE_SLUG } from "./five-bases";
+import { isBundle } from "./five-bases";
 import { parseDocument } from "./documents";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { admin, audit, getSettings, requireActor, requireRole } from "./actor.server";
@@ -90,7 +90,7 @@ export const createConsultation = createServerFn({ method: "POST" })
       authId = auth.id;
     }
 
-    const { data: prod } = await db.from("provider_catalog").select("id, slug, nome, documentos, pede_autorizacao, cost_cents, active").eq("provider", data.productSlug===BUNDLE_SLUG?"tv-composite":"partnerhub").eq("environment", env).eq("slug", data.productSlug).maybeSingle();
+    const { data: prod } = await db.from("provider_catalog").select("id, slug, nome, documentos, pede_autorizacao, cost_cents, active").eq("provider", isBundle(data.productSlug)?"tv-composite":"partnerhub").eq("environment", env).eq("slug", data.productSlug).maybeSingle();
     if (!prod || !prod.active) return { kind: "error", message: "Produto indisponível. Sincronize o catálogo." };
     if (!prod.documentos.includes(cust.document_type)) return { kind: "error", message: "Produto não aceita este tipo de documento." };
     if (prod.pede_autorizacao && !data.autorizacaoConfirmada) return { kind: "error", message: "Este produto exige confirmação de autorização do titular." };
@@ -146,7 +146,7 @@ export const createConsultation = createServerFn({ method: "POST" })
       return {kind:"error",message};
     }
 
-    if(prod.slug===BUNDLE_SLUG){
+    if(isBundle(prod.slug)){
       const {advanceBundle}=await import("./five-bases.server");
       const result=await advanceBundle({id:req.id,org_id:actor.orgId,customer_id:cust.id,product_slug:prod.slug,environment:env,status:"reserved",document_masked:cust.document_masked,finalidade:data.finalidade,finalidade_descricao:data.finalidadeDescricao??null,autorizacao_enviada:prod.pede_autorizacao,reconsulta_of:prior?.id??null,created_by:actor.userId},actor.userId,settings.retention_days);
       return {kind:"done",id:req.id,...result};
@@ -177,7 +177,7 @@ export const refreshStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { actor, db, r } = await loadRequestFor(context.userId, data.id);
     const status = r.status as ConsultationStatus;
-    if(r.product_slug===BUNDLE_SLUG){const {advanceBundle}=await import("./five-bases.server");const settings=await getSettings(actor.orgId);return advanceBundle(r,actor.userId,settings.retention_days);}
+    if(isBundle(r.product_slug)){const {advanceBundle}=await import("./five-bases.server");const settings=await getSettings(actor.orgId);return advanceBundle(r,actor.userId,settings.retention_days);}
     if (!["processing", "ambiguous", "reconciliation_required"].includes(status) || !r.provider_protocol) {
       return { status, message: r.provider_protocol ? "Sem atualização necessária." : "Sem protocolo do fornecedor: aguarda conciliação." };
     }
@@ -216,7 +216,7 @@ export const getConsultation = createServerFn({ method: "GET" })
       result = res && (!res.retention_until || Date.parse(res.retention_until)>Date.now()) ? res : null;
       if (result) await audit(actor, "resultado.visualizado", "consultation_request", r.id, {});
     }
-    const bundle=r.product_slug===BUNDLE_SLUG?await (await import("./five-bases.server")).getBundleProgress(r.id):null;
+    const bundle=isBundle(r.product_slug)?await (await import("./five-bases.server")).getBundleProgress(r.id,r.product_slug):null;
     return {
       bundle,
       request: { ...safe, cost_cents: actor.role === "admin" ? r.cost_cents : null },
@@ -264,7 +264,7 @@ export const getPdfUrl = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<{ url: string | null; message: string }> => {
     const { actor, db, r } = await loadRequestFor(context.userId, data.id);
-    if(r.product_slug===BUNDLE_SLUG)return {url:null,message:"Diagnóstico composto possui cinco originais individuais; use o relatório consolidado."};
+    if(isBundle(r.product_slug))return {url:null,message:"Diagnóstico composto possui originais individuais; use o relatório consolidado."};
     if (actor.role !== "admin" || !canViewResult(actor, r)) return { url: null, message: "O documento original é restrito à administração." };
     const { data: rep } = await db.from("private_reports").select("storage_path").eq("request_id", r.id).maybeSingle();
     let path = rep?.storage_path ?? null;
@@ -319,7 +319,7 @@ export const searchReconciliation = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { actor, db, r } = await loadRequestFor(context.userId, data.id);
     requireRole(actor, canReconcile(actor));
-    if(r.product_slug===BUNDLE_SLUG)throw Error("A conciliação de cinco bases exige análise individual; não use o fluxo de consulta avulsa.");
+    if(isBundle(r.product_slug))throw Error("A conciliação do diagnóstico composto exige análise individual; não use o fluxo de consulta avulsa.");
     if (!r.submitted_at) return { candidates: [], message: "A consulta nunca foi enviada." };
     const adapter = getAdapter(r.provider, r.environment);
     const { data: known } = await db.from("consultation_requests").select("provider_protocol").eq("org_id", r.org_id).not("provider_protocol", "is", null);
@@ -346,7 +346,7 @@ export const resolveReconciliation = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { actor, db, r } = await loadRequestFor(context.userId, data.id);
     requireRole(actor, canReconcile(actor));
-    if(r.product_slug===BUNDLE_SLUG)throw Error("A conciliação de cinco bases exige análise individual; não use o fluxo de consulta avulsa.");
+    if(isBundle(r.product_slug))throw Error("A conciliação do diagnóstico composto exige análise individual; não use o fluxo de consulta avulsa.");
     const { data: cs } = await db.from("reconciliation_cases").select("id, candidate_protocols").eq("request_id", r.id).eq("status", "open").maybeSingle();
     if (!cs) return { message: "Não há caso de conciliação aberto." };
     const settings = await getSettings(actor.orgId);

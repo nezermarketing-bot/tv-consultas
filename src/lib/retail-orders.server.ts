@@ -6,7 +6,7 @@ import {getAdapter} from "./providers/registry.server";
 import {situacaoToStatus} from "./consultation-state";
 import {maskedCompatible} from "./consultation-engine";
 import {consolidateBundle} from "./five-bases.server";
-import {BUNDLE_SLUG} from "./five-bases";
+import {isBundle,bundleProgress} from "./five-bases";
 import type {ProviderConsultation} from "./providers/types";
 import type {ReportInput} from "./institutional-report";
 const uuid=z.string().uuid(),sid=z.string().regex(/^cs_test_[A-Za-z0-9_]+$/),pid=z.string().regex(/^pi_[A-Za-z0-9_]+$/);
@@ -81,8 +81,8 @@ export async function advanceRetailOrder(o:Order){
   if(c?.protocol){const res=await adapter.getConsultation(c.protocol);if(res.ok&&valid(res.data,o,c.slug,c.protocol))await save(o.id,c.slug,situacaoToStatus(res.data.situacao),res.data.id,res.data);}
  }
  const rows=await listComponents(o.id);
- if(rows.length===(o.product_slug===BUNDLE_SLUG?5:1)&&rows.every(c=>["success","no_records"].includes(c.status))){
-  const report=o.product_slug===BUNDLE_SLUG?consolidateBundle(o.id,rows):rows[0]!.result as ProviderConsultation;
+ if((isBundle(o.product_slug)?bundleProgress(rows,o.product_slug).ready:rows.length===1&&rows.every(c=>["success","no_records"].includes(c.status)))){
+  const report=isBundle(o.product_slug)?consolidateBundle(o.id,rows,o.product_slug):rows[0]!.result as ProviderConsultation;
   await rpc("tv_retail_finish",{_id:o.id,_report:report});
  }
 }
