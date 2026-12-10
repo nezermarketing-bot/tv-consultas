@@ -1,0 +1,24 @@
+name: TV Consultas — processamento de varejo
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-consultas-retail-worker
+  cancel-in-progress: false
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      TV_CONSULTAS_WORKER_SECRET: ${{ secrets.TV_CONSULTAS_WORKER_SECRET }}
+    steps:
+      - name: Processar fila autenticada
+        run: |
+          if [ -z "$TV_CONSULTAS_WORKER_SECRET" ]; then
+            echo "Worker não configurado; nenhuma ação executada."
+            exit 0
+          fi
+          curl --silent --show-error --fail --max-time 270 -X POST -H "Authorization: Bearer $TV_CONSULTAS_WORKER_SECRET" https://consultas.tvbancario.com.br/api/retail/worker
