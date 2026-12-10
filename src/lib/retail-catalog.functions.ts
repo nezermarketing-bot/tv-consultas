@@ -13,7 +13,8 @@ export const getRetailCatalog=createServerFn({method:"GET"}).handler(async()=>{
  ]);
  if(error||priceError)throw Error("Catálogo indisponível.");
  const prices=z.array(priceRow).parse(raw??[]);
- return {sandbox:true,checkoutEnabled:false,products:(products??[]).map(({cost_cents,...p})=>{const price=prices.find(x=>x.catalog_id===p.id&&x.enabled&&x.price_cents>=cost_cents);return {...p,price_cents:price?.price_cents??null};})};
+ const {retailEnabled}=await import("./retail-orders.server");
+ return {sandbox:true,checkoutEnabled:retailEnabled(),products:(products??[]).map(({cost_cents,...p})=>{const price=prices.find(x=>x.catalog_id===p.id&&x.enabled&&x.price_cents>=cost_cents&&!p.pede_autorizacao&&p.documentos.includes("cpf"));return {...p,price_cents:price?.price_cents??null};})};
 });
 export const getRetailPrices=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const a=await requireActor(context.userId);if(a.role!=="admin")throw Error("Acesso restrito.");
