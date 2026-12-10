@@ -29,7 +29,9 @@ export const updateRetailOrder=createServerFn({method:"POST"}).middleware([requi
  const o=await loadRetailOrder(data.id);
  if(o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");
  await advanceRetailOrder(o);
- return retailStatus(await loadRetailOrder(o.id));
+ const current=await loadRetailOrder(o.id);
+ if(current.status==="completed"){try{await (await import("./retail-worker.server")).sendRetailReadyEmail(o.id);}catch{/* outbox remains authoritative */}}
+ return retailStatus(current);
 });
 export const listMyRetailOrders=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const email=await verifiedEmail(context.userId),db=await admin();
