@@ -58,5 +58,17 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.tv_retail_email_claim(uuid),public.tv_retail_email_finish(uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.tv_retail_email_claim(uuid),public.tv_retail_email_finish(uuid,text) TO service_role;
+CREATE FUNCTION public.tv_sales_channels_snapshot(_org uuid) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
+ SELECT jsonb_build_object(
+ 'retail_paid_cents',coalesce((SELECT sum(price_cents) FROM public.retail_orders WHERE org_id=_org AND status IN('paid','processing','completed','review') AND paid_at IS NOT NULL),0),
+ 'retail_completed_cents',coalesce((SELECT sum(price_cents) FROM public.retail_orders WHERE org_id=_org AND status='completed'),0),
+ 'retail_review_count',(SELECT count(*) FROM public.retail_orders WHERE org_id=_org AND status IN('review','reversed')),
+ 'supplier_cost_cents',coalesce((SELECT sum(expected_cost_cents) FROM public.supplier_cost_events WHERE org_id=_org),0),
+ 'supplier_review_count',(SELECT count(*) FROM public.supplier_cost_events WHERE org_id=_org AND settlement_status='review'),
+ 'supplier_settlement_enabled',false,
+ 'by_channel',coalesce((SELECT jsonb_agg(to_jsonb(x)) FROM (SELECT channel,count(*) entries,sum(expected_cost_cents) cents FROM public.supplier_cost_events WHERE org_id=_org GROUP BY channel)x),'[]'::jsonb))
+$;
+REVOKE ALL ON FUNCTION public.tv_sales_channels_snapshot(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.tv_sales_channels_snapshot(uuid) TO service_role;
 NOTIFY pgrst,'reload schema';
 COMMIT;
