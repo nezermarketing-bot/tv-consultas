@@ -51,9 +51,21 @@ export async function exchangeCrmAssertion(request:Request):Promise<Response>{
   if(generated.error||generated.data.user.id!==localId)throw Error("Sessão indisponível.");
   const url=process.env["SUPABASE_URL"],key=process.env["SUPABASE_PUBLISHABLE_KEY"];
   if(!url||!key)throw Error("Autenticação indisponível.");
-  const local=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const local=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>{const headers=new Headers(init?.headers);if(key.startsWith("sb_publishable_")&&headers.get("Authorization")==="Bearer "+key)headers.delete("Authorization");headers.set("apikey",key);return fetch(input,{...init,headers});}}});
   const verified=await local.auth.verifyOtp({token_hash:generated.data.properties.hashed_token,type:"magiclink"});
   if(verified.error||!verified.data.session||verified.data.user?.id!==localId)throw Error("Sessão indisponível.");
+  const claims=await local.auth.getClaims(verified.data.session.access_token);
+  const sessionId=z.string().uuid().parse(claims.data?.claims["session_id"]);
+  if(claims.error)throw Error("Sessão não validada.");
+  const sessionWrite=await db.from("crm_sso_sessions" as never).insert({session_id:sessionId,local_user_id:localId,expires_at:new Date(Date.now()+8*3600_000).toISOString()} as never);
+  if(sessionWrite.error)throw Error("Sessão não registrada.");
   return reply(200,{access_token:verified.data.session.access_token,refresh_token:verified.data.session.refresh_token});
  }catch{return reply(403,{ok:false});}
+}
+
+export async function assertCrmSession(userId:string,sessionId:unknown){
+ const link=await getCrmLink(userId);if(!link)return;
+ const id=z.string().uuid().safeParse(sessionId);if(!id.success)throw Error("Entre novamente pelo CRM.");
+ const db=await admin();const {data,error}=await db.from("crm_sso_sessions" as never).select("session_id").eq("session_id",id.data).eq("local_user_id",userId).gt("expires_at",new Date().toISOString()).maybeSingle();
+ if(error||!data)throw Error("Entre novamente pelo CRM.");
 }
