@@ -30,12 +30,17 @@ export async function openRetailOrder(userId:string,email:string,input:{attempt:
  if(!retailEnabled())throw Error("Compra de teste ainda indisponível.");
  await verifyStripeAccount();
  const o=orderSchema.parse(await rpc("tv_retail_begin",{_user:userId,_email:email,_attempt:input.attempt,_slug:input.slug,_document:input.document,_masked:input.masked,_price:input.price}));
+ return resumeRetailCheckout(o);
+}
+export async function resumeRetailCheckout(o:Order){
+ if(!retailEnabled())throw Error("Compra de teste indisponível.");
+ await verifyStripeAccount();
  if(o.status!=="awaiting_payment")return {id:o.id,url:null};
  let s:z.infer<typeof session>;
  if(o.stripe_session)s=session.parse(await stripe("/v1/checkout/sessions/"+o.stripe_session));
  else{
   if(Date.now()-Date.parse(o.created_at)>20*3600_000)throw Error("Pedido antigo; solicite revisão.");
-  const form=new URLSearchParams({mode:"payment","payment_method_types[0]":"pix","line_items[0][quantity]":"1","line_items[0][price_data][currency]":"brl","line_items[0][price_data][unit_amount]":String(o.price_cents),"line_items[0][price_data][product_data][name]":o.product_name+" — TESTE",customer_email:email,success_url:"https://consultas.tvbancario.com.br/?pedido="+o.id,cancel_url:"https://consultas.tvbancario.com.br/?pedido="+o.id,client_reference_id:o.id});
+  const form=new URLSearchParams({mode:"payment","payment_method_types[0]":"pix","line_items[0][quantity]":"1","line_items[0][price_data][currency]":"brl","line_items[0][price_data][unit_amount]":String(o.price_cents),"line_items[0][price_data][product_data][name]":o.product_name+" — TESTE",customer_email:o.email,success_url:"https://consultas.tvbancario.com.br/?pedido="+o.id,cancel_url:"https://consultas.tvbancario.com.br/?pedido="+o.id,client_reference_id:o.id});
   for(const [k,v] of Object.entries({scope:"tv_consultas_retail_test",order_id:o.id,org_id:o.org_id})){form.set("metadata["+k+"]",v);form.set("payment_intent_data[metadata]["+k+"]",v);}
   s=session.parse(await stripe("/v1/checkout/sessions",form,"tv-retail-test-"+o.id));
  }
