@@ -213,8 +213,8 @@ export const getConsultation = createServerFn({ method: "GET" })
     let result = null;
     if (canViewResult(actor, r)) {
       const { data: res } = await db.from("consultation_results").select("titular, veredito, score, indicadores, tabelas, diagnostico, teste, retention_until").eq("request_id", r.id).maybeSingle();
-      result = res;
-      if (res) await audit(actor, "resultado.visualizado", "consultation_request", r.id, {});
+      result = res && (!res.retention_until || Date.parse(res.retention_until)>Date.now()) ? res : null;
+      if (result) await audit(actor, "resultado.visualizado", "consultation_request", r.id, {});
     }
     const bundle=r.product_slug===BUNDLE_SLUG?await (await import("./five-bases.server")).getBundleProgress(r.id):null;
     return {
