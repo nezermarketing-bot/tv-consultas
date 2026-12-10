@@ -153,7 +153,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     for(let i=0;i<metrics.length;i+=2){
       const group=metrics.slice(i,i+2);
       const info=group.map(c=>{
-        const size=compact?11:15, step=compact?15:19;
+        const size=rating?(compact?13:16):(compact?11:15), step=rating?(compact?17:20):(compact?15:19);
         const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
         const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
         return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
@@ -165,7 +165,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       }
       const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
       info.forEach((a,j)=>{
-        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);rect(x,y,3,h,a.t?.ink??GOLD);
+        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);if(rating)rect(x,y,w,3,a.t?.ink??GOLD);else rect(x,y,3,h,a.t?.ink??GOLD);
         a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
         const vtop=y+14+a.lbl.length*12;
         a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
@@ -399,7 +399,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       const scale=m.fraction;
       ensure(83);rect(M,y,CW,68,WHITE);outline(M,y,CW,68);
       text("SCORE INFORMADO",M+12,y+9,9,"F2",MUTED);
-      const short=m.score.length<=14?m.score:"Ver detalhes";
+      const shown=m.limit!==null&&scale!==null&&!m.score.includes("/")?m.score+" / "+m.limit:m.score;
+      const short=shown.length<=14?shown:"Ver detalhes";
       text(short,M+12,y+25,21,"F2",INK);
       if(scale!==null){
         const x=M+170,w=CW-190;rect(x,y+24,w,10,light);if(scale>0)rect(x,y+24,w*scale,10,cyan);
@@ -412,11 +413,12 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const essentials=all.filter(i=>/renda|pagamento|endividamento|limite|prejuízo|prejuizo/i.test(i.rotulo)).slice(0,6);
     if(essentials.length)metricGrid(essentials.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
     for(const group of m.groups){
-      if(!group.items.length)continue;
+      const rest=group.items.filter(i=>!essentials.includes(i));
+      if(!rest.length)continue;
       section(group.title,60);
-      metricGrid(group.items.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
+      metricGrid(rest.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
     }
-    const other=m.remaining;
+    const other=m.remaining.filter(i=>i!==m.grade);
     if(other.length){section("Outros indicadores");metricGrid(other.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);}
     const clean=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
     function fields(v:ReportValue,path:string[]=[],depth=0){
@@ -429,12 +431,11 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     if(r.score!==null&&typeof r.score==="object"){section("Detalhes do score");fields(r.score);}
     if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
     if(r.diagnostic!=null){section("Informações complementares");fields(r.diagnostic);}
-    section("Identificação e rastreabilidade");
-    metricGrid([{label:"Documento consultado",value:r.document},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose},{label:"Titular",value:r.titular}],true);
-    pair("Protocolo do relatório",r.protocol);
-    section("Como interpretar o resultado");
-    line("O Rating e o score são exibidos conforme os dados disponibilizados. Não representam decisão da TV Consultas nem garantia de aprovação. Indicadores ausentes não significam ausência de registros.",10);
-    line("Confronte os registros com seus documentos e confirme valores atualizados com as instituições responsáveis.",10);
+    section("Identificação e rastreabilidade",130);
+    const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol]] as const;
+    for(const [k,v] of identity){const ls=wrap(v,10,CW-140),h=Math.max(23,10+ls.length*13);ensure(h);rect(M,y,CW,h,WHITE);text(k,M+10,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+130,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;}
+    section("Como interpretar o resultado",80);
+    line("O Rating e o score reproduzem os dados informados, sem representar decisão da TV Consultas nem garantia de aprovação. Dados ausentes não equivalem a nada consta. Confira os registros e confirme os valores com as instituições responsáveis.",10);
   }
 
   // Capa editorial: geometria vetorial discreta, logo oficial e identificação.
