@@ -35,7 +35,7 @@ function productIcon(name: string) {
   if (/spc|serasa|quod/.test(n)) return ShieldCheck;
   return FileSearch;
 }
-const order = ["diagnóstico nacional", "spc/serasa", "serasa", "boa vista", "cenprot", "rating", "processos judiciais", "cadin", "bacen", "dívidas multi", "quod"];
+const order = ["diagnóstico completo","diagnóstico nacional", "spc/serasa", "serasa", "boa vista", "cenprot", "rating", "processos judiciais", "cadin", "bacen", "dívidas multi", "quod"];
 function rank(name: string) {
   const i = order.findIndex(x => name.toLowerCase().startsWith(x));
   return i < 0 ? order.length : i;

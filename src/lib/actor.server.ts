@@ -16,6 +16,8 @@ export async function loadActor(userId: string): Promise<Actor | null> {
     const {data:partner,error:partnerError}=await db.from("partner_accounts").select("id").eq("id",data.partner_account_id).eq("org_id",data.org_id).eq("active",true).maybeSingle();
     if(partnerError)throw new Error("Não foi possível verificar o parceiro.");
     if(!partner)return null;
+    const {verifyLocalCrmPartner}=await import("./crm-sso.server");
+    if(!await verifyLocalCrmPartner(userId,data.org_id,data.partner_account_id))return null;
   }
   const { data: p } = await db.from("profiles").select("email").eq("id", userId).maybeSingle();
   return { userId, orgId: data.org_id, role: data.role as Role, partnerAccountId: data.partner_account_id, email: p?.email ?? null };

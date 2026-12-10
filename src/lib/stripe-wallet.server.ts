@@ -24,7 +24,7 @@ async function readBounded(body:ReadableStream<Uint8Array>|null,max:number):Prom
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error("Resposta excede o limite.");out+=decoder.decode(value,{stream:true});}return out+decoder.decode();}
  finally{await reader.cancel().catch(()=>{});}
 }
-async function stripe(path:string,form?:URLSearchParams,idempotencyKey?:string){
+export async function stripe(path:string,form?:URLSearchParams,idempotencyKey?:string){
  const c=config();
  if(!/^\/v1\/(?:account|checkout\/sessions(?:\/cs_test_[A-Za-z0-9_]+)?|payment_intents\/pi_[A-Za-z0-9_]+(?:\?expand%5B%5D=latest_charge)?|charges\/ch_[A-Za-z0-9_]+)$/.test(path))throw Error("Rota Stripe inválida.");
  const res=await fetch("https://api.stripe.com"+path,{method:form?"POST":"GET",redirect:"manual",signal:AbortSignal.timeout(15000),headers:{Authorization:"Bearer "+c.key,...(form?{"Content-Type":"application/x-www-form-urlencoded"}:{}),...(idempotencyKey?{"Idempotency-Key":idempotencyKey}:{})},...(form?{body:form}:{})});
@@ -93,6 +93,8 @@ export async function receiveStripeTestWebhook(request:Request):Promise<Response
  try{
   const obj=event.data.object;
   if(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.expired","checkout.session.async_payment_failed"].includes(event.type)){
+   const scope=z.object({scope:z.string().optional()}).safeParse(obj["metadata"]);
+   if(scope.success&&scope.data.scope==="tv_consultas_retail_test"){const {handleRetailSession}=await import("./retail-orders.server");await handleRetailSession(stripeSessionId.parse(obj["id"]));return reply(200);}
    const meta=metadataSchema.safeParse(obj["metadata"]);if(!meta.success)return reply(200); // Other CRM/merchant payments are not ours.
    const t=await loadTopup(meta.data.topup_id);
    if(t.org_id!==meta.data.org_id||t.partner_account_id!==meta.data.partner_id)return reply(422);
@@ -107,6 +109,7 @@ export async function receiveStripeTestWebhook(request:Request):Promise<Response
    // First check scope on the payment intent. Other payments in the same Stripe account are ignored.
    const raw=await stripe("/v1/payment_intents/"+id.data+"?expand%5B%5D=latest_charge");
    const scope=z.object({metadata:z.object({scope:z.string().optional()})}).safeParse(raw);
+   if(scope.success&&scope.data.metadata.scope==="tv_consultas_retail_test"){const {handleRetailReversal}=await import("./retail-orders.server");await handleRetailReversal(raw);return reply(200);}
    if(!scope.success||scope.data.metadata.scope!=="tv_consultas_test")return reply(200);
    const pi=intentSchema.parse(raw),t=await loadTopup(pi.metadata.topup_id);
    if(t.org_id!==pi.metadata.org_id||t.partner_account_id!==pi.metadata.partner_id)return reply(422);

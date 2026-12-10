@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import {getSalesChannels} from "@/lib/sales-channels.functions";
 import { getProviderBalance, listFinance } from "@/lib/carteira.functions";
 import { formatCents, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,8 @@ export const Route = createFileRoute("/_authenticated/financeiro")({
 
 function Financeiro() {
   const fn = useServerFn(listFinance);
+  const salesFn=useServerFn(getSalesChannels);
+  const sales=useQuery({queryKey:["sales-channels"],queryFn:()=>salesFn()});
   const bal = useServerFn(getProviderBalance);
   const q = useQuery({ queryKey: ["financeiro"], queryFn: () => fn() });
   const b = useMutation({ mutationFn: () => bal() });
@@ -24,6 +27,7 @@ function Financeiro() {
         <Button variant="outline" onClick={() => b.mutate()} disabled={b.isPending}>{b.isPending ? "Consultando…" : "Consultar saldo"}</Button>
         {b.data && <p className="text-sm">{b.data.saldoCentavos != null ? <span className="text-lg font-semibold">{formatCents(b.data.saldoCentavos)}</span> : null} <span className="text-muted-foreground">{b.data.message}</span></p>}
       </CardContent></Card>
+      <Card className="mb-6"><CardHeader><CardTitle className="font-serif text-xl">Canais de venda e custos</CardTitle></CardHeader><CardContent>{sales.isLoading?<LoadingState/>:sales.error?<ErrorState error={sales.error}/>:sales.data&&<div className="space-y-4"><div className="grid gap-4 sm:grid-cols-3">{[{label:"Varejo pago (teste)",value:sales.data.retail_paid_cents},{label:"Varejo entregue (teste)",value:sales.data.retail_completed_cents},{label:"Custos registrados (teste)",value:sales.data.supplier_cost_cents}].map(x=><div className="rounded-xl border p-4" key={x.label}><p className="text-xs text-muted-foreground">{x.label}</p><p className="mt-2 text-xl font-semibold text-gold">{formatCents(x.value)}</p></div>)}</div>{sales.data.by_channel.map(x=><div key={x.channel} className="flex justify-between border-b py-2 text-sm"><span>{({partner:"Parceiros",internal:"Equipe interna",retail:"Cliente final"} as Record<string,string>)[x.channel]??x.channel} · {x.entries} registros</span><span>{formatCents(x.cents)}</span></div>)}<p className="text-sm text-muted-foreground">Repasses externos bloqueados: integração de recarga e conta de destino ainda não homologadas. Custos registrados não representam transferência efetuada. {sales.data.supplier_review_count} divergência(s) de custo; {sales.data.retail_review_count} pedido(s) em revisão.</p></div>}</CardContent></Card>
       {q.isLoading ? <LoadingState /> : q.error ? <ErrorState error={q.error} /> : q.data && (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card><CardHeader><CardTitle className="text-base">Casos de conciliação</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">

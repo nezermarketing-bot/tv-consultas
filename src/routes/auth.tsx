@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,8 @@ function AuthPage() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [crmBusy,setCrmBusy]=useState(false),crmStarted=useRef(false);
+  useEffect(()=>{if(crmStarted.current)return;const token=new URLSearchParams(window.location.hash.slice(1)).get("crm");if(!token)return;crmStarted.current=true;window.history.replaceState(null,"",window.location.pathname);setCrmBusy(true);void (async()=>{try{const response=await fetch("/api/crm-sso/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({assertion:token})});if(!response.ok)throw Error("Acesso indisponível.");const session=await response.json() as {access_token:string;refresh_token:string};const {error}=await supabase.auth.setSession(session);if(error)throw error;navigate({to:"/consultas/nova",replace:true});}catch{toast.error("Não foi possível validar o acesso. Volte ao painel do CRM e tente novamente.");}finally{setCrmBusy(false);}})();},[navigate]);
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
@@ -63,6 +65,7 @@ function AuthPage() {
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-2xl sm:p-10">
           <div className="mb-8 lg:hidden"><BrandLogo className="w-full max-w-64" /></div><p className="mb-2 text-xs font-semibold uppercase tracking-[.18em] text-gold">Área restrita</p><h2 className="mb-6 font-serif text-3xl">Bem-vindo ao TV Consultas</h2>
+          <div className="mb-5 space-y-2"><Button asChild variant="outline" className="w-full"><a href="https://crm.tvbancario.com.br/parceiro/painel">{crmBusy?"Validando acesso CRM…":"Entrar com meu acesso do CRM"}</a></Button><p className="text-xs text-muted-foreground">Parceiros utilizam o painel do CRM. Acesso local permanece disponível à equipe e aos vínculos legados durante a transição.</p></div>
           {sent ? (
             <div role="status" className="rounded-lg border p-6">
               <h2 className="text-lg font-semibold">Confirme seu e-mail</h2>

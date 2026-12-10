@@ -1,0 +1,23 @@
+# Canais de venda TV Consultas — homologação (sandbox)
+ 
+## Produto composto
+Cinco slugs existentes: serasa, spc-brasil (SPC/Serasa), boa-vista, quod, cenprot. O composto possui provider tv-composite, slug diagnostico-cinco-bases, não substitui o catálogo avulso. Custo calculado ao sincronizar: R$ 20,03 no catálogo de teste observado em 10/12/2026; não fixar o valor. Preços parceiro, parceiro individual e cliente final são independentes. Não somar registros ou valores entre bases por possível sobreposição. Nenhuma chamada ao fornecedor para o slug composto. Falha/timeout fica em revisão sem reenvio cego nem liberação automática de reserva parcialmente consumida.
+
+## Deploy seguro
+1. Aprovar os checks dos PRs de TV Consultas e CRM. Aplicar as migrations 0005–0008 no banco exclusivamente TV Consultas ANTES de publicar o app. Não executar no CRM.
+2. Publicar ambos os projetos. Verificar os hashes sincronizados. Não habilitar produção. Os documentos permitidos permanecem fixtures de CPF.
+3. Configurar a mesma chave aleatória de pelo menos 32 bytes (base64url, 43+ caracteres) em **TV_CONSULTAS_CRM_SSO_SECRET** nos dois servidores, nunca no frontend. O botão TV Consultas no painel CRM emite autorização curta e descartável. A sessão local é registrada, expira em 8h e revalida a atividade do parceiro no CRM. Contas legadas não são associadas por e-mail e saldos não são transferidos. Fazer vinculação administrativa explícita antes de definir TV_CONSULTAS_CRM_SSO_REQUIRED=true.
+4. Configurar Stripe de teste: TV_CONSULTAS_STRIPE_TEST_KEY, TV_CONSULTAS_STRIPE_TEST_ACCOUNT_ID, TV_CONSULTAS_STRIPE_TEST_WEBHOOK_SECRET, TV_CONSULTAS_STRIPE_TEST_ENABLED=true. Endpoint https://consultas.tvbancario.com.br/api/stripe-wallet/webhook; eventos checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired, charge.refunded, charge.dispute.created. Verificar Pix disponível na conta.
+5. Configurar a tabela de varejo no Catálogo (cliente final), explicitamente habilitar os produtos. Definir TV_CONSULTAS_RETAIL_TEST_ENABLED=true somente após configurar autenticação por link de e-mail do Supabase e os redirecionamentos para https://consultas.tvbancario.com.br/. Produto que exige autorização especial (ex. SCR) fica indisponível no varejo até implantação da validação específica de titularidade e consentimento.
+6. Configurar RESEND_API_KEY e TV_CONSULTAS_RESEND_FROM com remetente verificado. E-mail envia link protegido, não o relatório com dados pessoais em anexo. Configurar TV_CONSULTAS_WORKER_SECRET (43+ caracteres aleatórios) no servidor e como secret GitHub Actions do repositório, para o workflow de processamento. Verificar execuções agendadas; não assumir disponibilidade contínua de GitHub Actions. Em produção usar scheduler operacional com SLA.
+7. Homologar: parceiro ativo/inativo, reuso de SSO, vínculo duplicado, preços e bloqueio de custo, pagamento Pix pendente/confirmado/revertido, encerramento do navegador antes do resultado, pedidos e PDFs isolados por titular, e-mail aceito pelo provedor, falha parcial do pacote, atraso/timeout, recuperação manual e revisão financeira. Não usar CPF real em sandbox.
+
+## Repasse / saldo do fornecedor
+O adapter disponível contém GET /produtos, GET /saldo, POST /consultas, GET /consultas/:id e PDF; não existe contrato documentado de criação/liquidação de recarga. O ledger supplier_cost_events registra custo estimado e, quando recebido, custo reportado, separadamente por base e canal. Não é saldo segregado real nem transferência. O status de repasse permanece bloqueado. O fornecedor já debita sua carteira pré-paga; uma transferência adicional sem crédito reconhecido pode duplicar pagamento.
+ 
+Opções a validar com o fornecedor:
+- API oficial de recarga PIX com identificação de beneficiário, idempotência, comprovante e confirmação de crédito na carteira; ou
+- Stripe Connect: fornecedor com conta conectada brasileira elegível e acordo explícito de split/reconciliação do saldo. Pix pode confirmar imediatamente, mas liquidação pode levar até T+2. A margem líquida não é venda menos custo apenas: considerar taxa, tributos, estornos e reservas.
+- No varejo, alocar custo no pedido pago; para recarga genérica de parceiro, o custo exato só existe quando ele escolhe/consome um produto. Não transferir todo valor de recarga ou estimar arbitrariamente o custo. Manter saldo operacional mínimo até comprovação do crédito no fornecedor.
+ 
+Não ligar produção, transferências reais ou envio de documentos de terceiros sem homologação técnica, comercial e LGPD.

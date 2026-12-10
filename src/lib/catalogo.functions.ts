@@ -11,7 +11,7 @@ export const listCatalog = createServerFn({ method: "GET" })
     const actor = await requireActor(context.userId);
     const settings = await getSettings(actor.orgId);
     const db = await admin();
-    const { data: items,error:itemsError } = await db.from("provider_catalog").select("id, slug, nome, categoria, descricao, documentos, pede_autorizacao, cost_cents, active, synced_at, environment").eq("provider", "partnerhub").eq("environment", settings.active_environment).order("nome");
+    const { data: items,error:itemsError } = await db.from("provider_catalog").select("id, slug, nome, categoria, descricao, documentos, pede_autorizacao, cost_cents, active, synced_at, environment").in("provider", ["partnerhub","tv-composite"]).eq("environment", settings.active_environment).order("nome");
     const { data: prices,error:pricesError } = await db.from("product_prices").select("catalog_id, partner_account_id, sale_price_cents").eq("org_id", actor.orgId);
     if(itemsError||pricesError)throw new Error("Não foi possível carregar o catálogo.");
     return (items ?? []).map((i) => {
@@ -47,6 +47,8 @@ export const syncCatalog = createServerFn({ method: "POST" })
     const slugs = rows.map((r) => r.slug);
     const {error:disableError}=await db.from("provider_catalog").update({ active: false }).eq("provider", "partnerhub").eq("environment", settings.active_environment).not("slug", "in", `(${slugs.map((s) => `"${s}"`).join(",") || '""'})`);
     if(disableError)return {ok:false,message:"Catálogo parcialmente atualizado; revisão necessária."};
+    const {error:bundleError}=await db.rpc("tv_sync_five_bases" as never);
+    if(bundleError)return {ok:false,message:"Catálogo avulso atualizado; revise o produto composto."};
     await audit(actor, "catalogo.sincronizado", "provider_catalog", null, { produtos: rows.length });
     return { ok: true, message: `${rows.length} produto(s) sincronizado(s) do fornecedor.` };
   });
@@ -62,8 +64,9 @@ export const setPrice = createServerFn({ method: "POST" })
       const {data: p,error} = await db.from("partner_accounts").select("id").eq("id",data.partnerAccountId).eq("org_id",actor.orgId).eq("active",true).maybeSingle();
       if(error || !p) throw new Error("Parceiro indisponível nesta organização.");
     }
-    const {data: product,error: productError} = await db.from("provider_catalog").select("id").eq("id",data.catalogId).eq("environment","test").eq("active",true).maybeSingle();
+    const {data: product,error: productError} = await db.from("provider_catalog").select("id,cost_cents").eq("id",data.catalogId).eq("environment","test").eq("active",true).maybeSingle();
     if(productError || !product) throw new Error("Produto indisponível no sandbox.");
+    if(data.salePriceCents<product.cost_cents)throw Error("Preço não pode ser inferior ao custo atual.");
     let q = db.from("product_prices").select("id").eq("org_id", actor.orgId).eq("catalog_id", data.catalogId);
     q = data.partnerAccountId ? q.eq("partner_account_id", data.partnerAccountId) : q.is("partner_account_id", null);
     const { data: ex } = await q.maybeSingle();

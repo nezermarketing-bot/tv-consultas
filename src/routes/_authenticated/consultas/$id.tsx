@@ -48,14 +48,14 @@ function Detalhe() {
 
   // Polling a cada 5s, máx. 5 min; retoma após recarregar (status persistido no banco).
   useEffect(() => {
-    if (status !== "processing" || pollingStopped) return;
+    if ((status !== "processing" && !(status==="reserved"&&q.data?.bundle)) || pollingStopped) return;
     const t = setInterval(async () => {
       if (Date.now() - started.current > POLL_MAX_MS) { setPollingStopped(true); return; }
       try { await refresh({ data: { id } }); } catch { /* erro de rede: tenta no próximo ciclo */ }
       qc.invalidateQueries({ queryKey: ["consulta", id] });
     }, POLL_INTERVAL_MS);
     return () => clearInterval(t);
-  }, [status, pollingStopped, id, refresh, qc]);
+  }, [status, pollingStopped, id, refresh, qc, q.data?.bundle]);
 
   const upd = useMutation({ mutationFn: () => refresh({ data: { id } }), onSuccess: (r) => { toast.info(r.message); qc.invalidateQueries({ queryKey: ["consulta", id] }); }, onError: (e) => toast.error(e.message) });
   const dl = useMutation({ mutationFn: () => pdf({ data: { id } }), onSuccess: (r) => { if (r.url) window.open(r.url, "_blank", "noopener"); else toast.warning(r.message); }, onError: (e) => toast.error(e.message) });
@@ -78,10 +78,10 @@ function Detalhe() {
       <PageHeader title={r.product_name} description={`${q.data.customerName ?? "Cliente"} · ${r.document_masked}`} actions={
         <>
           {r.environment === "test" && <SandboxBadge />}
-          {["processing", "ambiguous", "reconciliation_required"].includes(r.status) && r.provider_protocol && <Button variant="outline" onClick={() => upd.mutate()} disabled={upd.isPending}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>}
+          {["processing", "ambiguous", "reconciliation_required"].includes(r.status) && (r.provider_protocol||q.data.bundle) && <Button variant="outline" onClick={() => upd.mutate()} disabled={upd.isPending}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>}
           {["success", "no_records"].includes(r.status) && q.data.canViewResult && <>
             <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={() => branded.mutate()} disabled={branded.isPending || !result}><FileDown className="mr-1 h-4 w-4" />{branded.isPending ? "Gerando relatório…" : "Baixar relatório PDF"}</Button>
-            {me.role === "admin" && <Button variant="outline" onClick={() => dl.mutate()} disabled={dl.isPending}>Original da fonte</Button>}
+            {me.role === "admin" && !q.data.bundle && <Button variant="outline" onClick={() => dl.mutate()} disabled={dl.isPending}>Original da fonte</Button>}
           </>}
           <Button asChild variant="ghost"><Link to="/consultas" search={{ page: 1 }}>Voltar</Link></Button>
         </>
@@ -104,12 +104,13 @@ function Detalhe() {
           </CardContent>
         </Card>
         <div className="space-y-6 lg:col-span-2">
+          {q.data.bundle && <Card><CardHeader><CardTitle className="font-serif text-xl">Diagnóstico de cinco bases</CardTitle></CardHeader><CardContent className="space-y-3"><div role="progressbar" aria-label="Bases concluídas" aria-valuemin={0} aria-valuemax={5} aria-valuenow={q.data.bundle.complete} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-gold transition-all motion-reduce:transition-none" style={{width:q.data.bundle.percent+"%"}}/></div><p className="text-sm">{q.data.bundle.complete} de 5 bases concluídas</p>{q.data.bundle.items.map(b=><div key={b.name} className="flex justify-between border-b border-border py-2 text-sm"><span>{b.name}</span><span>{["success","no_records"].includes(b.status)?"Concluída":["failed","ambiguous"].includes(b.status)?"Em revisão":"Aguardando / processando"}</span></div>)}</CardContent></Card>}
           {openCase && (
             <Card className="border-gold/60">
               <CardHeader><CardTitle className="text-base">Conciliação necessária</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <p>{openCase.reason}. O valor permanece reservado e a consulta não será reenviada automaticamente.</p>
-                {q.data.canReconcile ? (
+                <p>{q.data.bundle?"Uma ou mais bases precisam de revisão individual":openCase.reason}. O valor permanece reservado e a consulta não será reenviada automaticamente.</p>
+                {q.data.canReconcile && !q.data.bundle ? (
                   <>
                     <Button variant="outline" size="sm" onClick={() => rs.mutate()} disabled={rs.isPending}>Buscar no painel do fornecedor</Button>
                     {candidates.map((c) => (

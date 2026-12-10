@@ -59,3 +59,4 @@ jobs:
             psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-integrity-test.sql
+          psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-sales-channels-test.sql
