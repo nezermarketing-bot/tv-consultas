@@ -100,6 +100,9 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
       throw new Error('Unauthorized: No user ID found in token');
     }
 
+    // App security extension: linked partner accounts must have a session issued by the CRM bridge.
+    const {assertCrmSession}=await import("@/lib/crm-sso.server");
+    await assertCrmSession(data.claims.sub,data.claims["session_id"]);
     return next({
       context: {
         supabase,
