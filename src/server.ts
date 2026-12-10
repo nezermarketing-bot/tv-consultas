@@ -55,6 +55,7 @@ export default {
         return receiveStripeTestWebhook(request);
       }
       if(new URL(request.url).pathname==="/api/crm-sso/exchange"){const {exchangeCrmAssertion}=await import("./lib/crm-sso.server");return exchangeCrmAssertion(request);}
+      if(new URL(request.url).pathname==="/api/retail/worker"){const {runRetailWorker}=await import("./lib/retail-worker.server");return runRetailWorker(request);}
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
