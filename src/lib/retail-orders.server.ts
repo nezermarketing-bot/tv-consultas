@@ -16,7 +16,7 @@ const component=z.object({slug:z.string(),label:z.string(),status:z.string(),pro
 const meta=z.object({scope:z.literal("tv_consultas_retail_test"),order_id:uuid,org_id:uuid});
 const session=z.object({id:sid,livemode:z.literal(false),mode:z.literal("payment"),currency:z.literal("brl"),amount_total:z.number().int(),status:z.enum(["open","complete","expired"]),payment_status:z.string(),metadata:meta,client_reference_id:uuid,payment_intent:pid.nullable(),url:z.string().nullable()});
 const intent=z.object({id:pid,livemode:z.literal(false),currency:z.literal("brl"),status:z.string(),amount_received:z.number().int(),metadata:meta,latest_charge:z.object({payment_intent:pid,paid:z.boolean(),refunded:z.boolean(),disputed:z.boolean(),amount_refunded:z.number().int()}).nullable()});
-export function retailEnabled(){return process.env["TV_CONSULTAS_RETAIL_TEST_ENABLED"]==="true"&&stripeTestEnabled();}
+export function retailEnabled(){return process.env["TV_CONSULTAS_RETAIL_TEST_ENABLED"]==="true"&&stripeTestEnabled()&&Boolean(process.env["RESEND_API_KEY"]&&process.env["TV_CONSULTAS_RESEND_FROM"]&&(process.env["TV_CONSULTAS_WORKER_SECRET"]??"").length>=43);}
 async function rpc(name:string,args:Record<string,unknown>){const db=await admin();const {data,error}=await db.rpc(name as never,args as never);if(error)throw Error("Operação não confirmada. Consulte seus pedidos antes de repetir.");return data;}
 export async function loadRetailOrder(id:string){
  const db=await admin();const {data,error}=await db.from("retail_orders" as never).select("*").eq("id",id).single();
