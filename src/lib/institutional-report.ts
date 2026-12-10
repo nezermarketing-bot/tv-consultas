@@ -357,8 +357,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const accent=(v:string)=>toneFor(v).ink;
     section("Mapa do crédito");
     line("Quatro dimensões de leitura do relatório. A roda mostra a disponibilidade de informações, não uma fórmula de aprovação.",10,"F1",MUTED);
-    const mapY=y+5,cx=W/2,cy=mapY+158;
     ensure(338);
+    const mapY=y+5,cx=W/2,cy=mapY+158;
     rect(M,y,CW,324,WHITE);outline(M,y,CW,324);
     const coords=[[cx,cy-105],[cx+125,cy],[cx,cy+105],[cx-125,cy]] as const;
     const items=[
@@ -393,18 +393,21 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       lines.slice(0,2).forEach((l,j)=>text(l,x+12,y+30+j*19,18,"F2",WHITE));
     }
     y+=87;
-    bodyPage();section("Resumo executivo");
+    if(m.score!==null||r.indicators.length||r.tables.length||r.diagnostic!=null)bodyPage();
+    section("Resumo executivo");
     verdict();
     if(m.score!==null){
       const scale=m.fraction;
       ensure(83);rect(M,y,CW,68,WHITE);outline(M,y,CW,68);
       text("SCORE INFORMADO",M+12,y+9,9,"F2",MUTED);
-      text(m.score,M+12,y+25,21,"F2",INK);
+      const short=m.score.length<=14?m.score:"Ver detalhes";
+      text(short,M+12,y+25,21,"F2",INK);
       if(scale!==null){
         const x=M+170,w=CW-190;rect(x,y+24,w,10,light);if(scale>0)rect(x,y+24,w*scale,10,cyan);
         text("Posição na escala informada",x,y+40,9,"F1",MUTED);
       }else text("Escala não confirmada; sem indicador proporcional.",M+170,y+30,9,"F1",MUTED);
       y+=81;
+      if(m.score.length>14)pair("Score informado",m.score);
     }
     const all=m.groups.flatMap(g=>g.items);
     const essentials=all.filter(i=>/renda|pagamento|endividamento|limite|prejuízo|prejuizo/i.test(i.rotulo)).slice(0,6);
