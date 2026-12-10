@@ -109,7 +109,7 @@ function Detalhe() {
             <Card className="border-gold/60">
               <CardHeader><CardTitle className="text-base">Conciliação necessária</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <p>{openCase.reason}. O valor permanece reservado e a consulta não será reenviada automaticamente.</p>
+                <p>{q.data.bundle?"Uma ou mais bases precisam de revisão individual":openCase.reason}. O valor permanece reservado e a consulta não será reenviada automaticamente.</p>
                 {q.data.canReconcile && !q.data.bundle ? (
                   <>
                     <Button variant="outline" size="sm" onClick={() => rs.mutate()} disabled={rs.isPending}>Buscar no painel do fornecedor</Button>
