@@ -38,5 +38,13 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.tv_crm_sso_consume(uuid,timestamptz),public.tv_crm_sso_provision(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.tv_crm_sso_consume(uuid,timestamptz),public.tv_crm_sso_provision(uuid,uuid,uuid,text) TO service_role;
+-- Only sessions minted through the CRM exchange may use a bridged account.
+CREATE TABLE public.crm_sso_sessions(
+ session_id uuid PRIMARY KEY, local_user_id uuid NOT NULL REFERENCES public.crm_partner_links(local_user_id) ON DELETE CASCADE,
+ expires_at timestamptz NOT NULL
+);
+ALTER TABLE public.crm_sso_sessions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.crm_sso_sessions FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.crm_sso_sessions TO service_role;
 NOTIFY pgrst,'reload schema';
 COMMIT;
