@@ -409,16 +409,12 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       y+=81;
       if(m.score.length>14)pair("Score informado",m.score);
     }
-    const all=m.groups.flatMap(g=>g.items);
-    const essentials=all.filter(i=>/renda|pagamento|endividamento|limite|prejuízo|prejuizo/i.test(i.rotulo)).slice(0,6);
-    if(essentials.length)metricGrid(essentials.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
     for(const group of m.groups){
-      const rest=group.items.filter(i=>!essentials.includes(i));
-      if(!rest.length)continue;
+      if(!group.items.length)continue;
       section(group.title,60);
-      metricGrid(rest.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
+      metricGrid(group.items.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
     }
-    const other=m.remaining.filter(i=>i!==m.grade);
+    const other=m.remaining.filter(i=>!m.classLabel||i!==m.grade);
     if(other.length){section("Outros indicadores");metricGrid(other.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);}
     const clean=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
     function fields(v:ReportValue,path:string[]=[],depth=0){
