@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 DO $test$
-DECLARE o uuid;p uuid;u uuid:=gen_random_uuid();w uuid;c uuid;cat uuid;r uuid;order_id uuid;nonce uuid:=gen_random_uuid();crm uuid:=gen_random_uuid();partner uuid:=gen_random_uuid();local_id uuid:=gen_random_uuid();j jsonb;item record;v record;n int;
+DECLARE o uuid;p uuid;u uuid:=gen_random_uuid();w uuid;c uuid;cat uuid;r uuid;v_order uuid;nonce uuid:=gen_random_uuid();crm uuid:=gen_random_uuid();partner uuid:=gen_random_uuid();local_id uuid:=gen_random_uuid();j jsonb;item record;v record;n int;
 BEGIN
  SELECT id INTO o FROM public.orgs WHERE slug='tvbancario';
  INSERT INTO public.provider_catalog(provider,environment,slug,nome,documentos,cost_cents) VALUES
@@ -35,23 +35,23 @@ BEGIN
  PERFORM public.tv_consult_finalize(r,u,'success',jsonb_build_object('protocol','bundle-'||r::text),'{"teste":true,"indicadores":[],"tabelas":[],"retention_until":"2027-01-01T00:00:00Z"}');
  IF (SELECT balance_cents FROM public.wallet_accounts WHERE id=w)<>7000 OR (SELECT count(*) FROM public.supplier_cost_events WHERE reference_id=r)<>5 OR (SELECT sum(expected_cost_cents) FROM public.supplier_cost_events WHERE reference_id=r)<>2003 THEN RAISE EXCEPTION 'bundle single debit or supplier accounting invalid'; END IF;
  j:=public.tv_retail_begin(gen_random_uuid(),'fixture@example.invalid',gen_random_uuid(),'diagnostico-cinco-bases','52998224725','***.982.247-**',4900);
- order_id:=(j->>'id')::uuid;
- IF public.tv_retail_claim(order_id) IS NOT NULL THEN RAISE EXCEPTION 'unpaid order started'; END IF;
- PERFORM public.tv_retail_link(order_id,'cs_test_retailqa');
- PERFORM public.tv_retail_payment(order_id,'cs_test_retailqa','pi_retailqa',4900,'paid');
- PERFORM public.tv_retail_payment(order_id,'cs_test_retailqa','pi_retailqa',4900,'paid');
+ v_order:=(j->>'id')::uuid;
+ IF public.tv_retail_claim(v_order) IS NOT NULL THEN RAISE EXCEPTION 'unpaid order started'; END IF;
+ PERFORM public.tv_retail_link(v_order,'cs_test_retailqa');
+ PERFORM public.tv_retail_payment(v_order,'cs_test_retailqa','pi_retailqa',4900,'paid');
+ PERFORM public.tv_retail_payment(v_order,'cs_test_retailqa','pi_retailqa',4900,'paid');
  FOR n IN 1..5 LOOP
-  j:=public.tv_retail_claim(order_id);
-  IF j IS NULL OR public.tv_retail_claim(order_id) IS NOT NULL THEN RAISE EXCEPTION 'duplicate retail claim'; END IF;
-  PERFORM public.tv_retail_save(order_id,j->>'slug','success','qa-retail-'||n,jsonb_build_object('teste',true,'precoCentavos',(j->>'cost_cents')::integer));
+  j:=public.tv_retail_claim(v_order);
+  IF j IS NULL OR public.tv_retail_claim(v_order) IS NOT NULL THEN RAISE EXCEPTION 'duplicate retail claim'; END IF;
+  PERFORM public.tv_retail_save(v_order,j->>'slug','success','qa-retail-'||n,jsonb_build_object('teste',true,'precoCentavos',(j->>'cost_cents')::integer));
  END LOOP;
- PERFORM public.tv_retail_finish(order_id,'{"teste":true}');
- PERFORM public.tv_retail_finish(order_id,'{"teste":true}');
- IF (SELECT status FROM public.retail_orders WHERE id=order_id)<>'completed' OR (SELECT count(*) FROM public.retail_email_outbox WHERE order_id=order_id)<>1 OR (SELECT count(*) FROM public.supplier_cost_events WHERE reference_id=order_id)<>5 THEN RAISE EXCEPTION 'retail completion invalid'; END IF;
- IF public.tv_retail_email_claim(order_id) IS NULL OR public.tv_retail_email_claim(order_id) IS NOT NULL THEN RAISE EXCEPTION 'email duplicate'; END IF;
- PERFORM public.tv_retail_email_finish(order_id,'sent');
- PERFORM public.tv_retail_reverse(order_id,'pi_retailqa');
- IF public.tv_retail_claim(order_id) IS NOT NULL OR (SELECT status FROM public.retail_orders WHERE id=order_id)<>'reversed' THEN RAISE EXCEPTION 'reversal invalid'; END IF;
+ PERFORM public.tv_retail_finish(v_order,'{"teste":true}');
+ PERFORM public.tv_retail_finish(v_order,'{"teste":true}');
+ IF (SELECT status FROM public.retail_orders WHERE id=v_order)<>'completed' OR (SELECT count(*) FROM public.retail_email_outbox WHERE order_id=v_order)<>1 OR (SELECT count(*) FROM public.supplier_cost_events WHERE reference_id=v_order)<>5 THEN RAISE EXCEPTION 'retail completion invalid'; END IF;
+ IF public.tv_retail_email_claim(v_order) IS NULL OR public.tv_retail_email_claim(v_order) IS NOT NULL THEN RAISE EXCEPTION 'email duplicate'; END IF;
+ PERFORM public.tv_retail_email_finish(v_order,'sent');
+ PERFORM public.tv_retail_reverse(v_order,'pi_retailqa');
+ IF public.tv_retail_claim(v_order) IS NOT NULL OR (SELECT status FROM public.retail_orders WHERE id=v_order)<>'reversed' THEN RAISE EXCEPTION 'reversal invalid'; END IF;
  IF NOT public.tv_crm_sso_consume(nonce,now()+interval '40 seconds') OR public.tv_crm_sso_consume(nonce,now()+interval '40 seconds') THEN RAISE EXCEPTION 'SSO replay'; END IF;
  j:=public.tv_crm_sso_provision(crm,partner,local_id,'Fixture CRM');
  IF (j->>'crm_partner_id')::uuid<>partner OR (SELECT count(*) FROM public.memberships WHERE user_id=local_id AND role='parceiro')<>1 THEN RAISE EXCEPTION 'SSO mapping invalid'; END IF;
