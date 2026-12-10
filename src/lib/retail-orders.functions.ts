@@ -39,3 +39,5 @@ export const listMyRetailOrders=createServerFn({method:"GET"}).middleware([requi
  if(error)throw Error("Não foi possível carregar os pedidos.");
  return z.array(z.object({id:z.string().uuid(),product_name:z.string(),status:z.string(),created_at:z.string(),price_cents:z.number()})).parse(data??[]);
 });
+
+export const resumeMyRetailCheckout=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>schema.parse(d)).handler(async({data,context})=>{const email=await verifiedEmail(context.userId);const {loadRetailOrder,resumeRetailCheckout}=await import("./retail-orders.server");const o=await loadRetailOrder(data.id);if(o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");return resumeRetailCheckout(o);});
