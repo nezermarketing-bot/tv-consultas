@@ -43,7 +43,7 @@ export async function exchangeCrmAssertion(request:Request):Promise<Response>{
    if(provision.error)throw Error("Provisionamento não confirmado.");
   }
   const {data:u,error:userError}=await db.auth.admin.getUserById(localId);
-  if(userError||u.user?.email!==alias||u.user.app_metadata["tv_crm_sso"]!==true||u.user.app_metadata["crm_user_id"]!==c.sub)throw Error("Identidade divergente.");
+  if(userError||u.user?.email!==alias||u.user?.app_metadata["tv_crm_sso"]!==true||u.user?.app_metadata["crm_user_id"]!==c.sub)throw Error("Identidade divergente.");
   const linked=await getCrmLink(localId);
   if(!linked||!await verifyLocalCrmPartner(localId,linked.org_id,linked.partner_account_id))throw Error("Vínculo inválido.");
   // Generate a local magic link without sending an email; never use or return the CRM credentials.
