@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
+import {getRetailPrices,setRetailPrice} from "@/lib/retail-catalog.functions";
 import { listPartners } from "@/lib/admin.functions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { listCatalog, setPrice, syncCatalog } from "@/lib/catalogo.functions";
@@ -32,6 +33,13 @@ function PriceEditor({ catalogId, current, partnerAccountId }: { catalogId: stri
   );
 }
 
+function RetailPriceEditor({catalogId,current,enabled}:{catalogId:string;current:number|null;enabled:boolean}){
+ const fn=useServerFn(setRetailPrice),qc=useQueryClient();
+ const [v,setV]=useState(current==null?"":(current/100).toFixed(2).replace(".",","));
+ const [active,setActive]=useState(enabled);
+ const m=useMutation({mutationFn:()=>{const cents=Math.round(Number(v.replace(/\./g,"").replace(",","."))*100);if(!v.trim()||!Number.isSafeInteger(cents)||cents<100)throw Error("Informe um preço válido.");return fn({data:{catalogId,priceCents:cents,enabled:active}});},onSuccess:r=>{toast.success(r.message);void qc.invalidateQueries({queryKey:["retail-prices"]});},onError:e=>toast.error(e.message)});
+ return <form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();m.mutate();}}><Input aria-label="Preço cliente final" className="w-28" value={v} inputMode="decimal" onChange={e=>setV(e.target.value)} placeholder="0,00"/><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/>Exibir</label><Button size="sm" type="submit" disabled={m.isPending}>Salvar</Button></form>;
+}
 function Catalogo() {
   const me = useMe();
   const fn = useServerFn(listCatalog);
@@ -41,12 +49,14 @@ function Catalogo() {
   const s = useMutation({ mutationFn: () => sync(), onSuccess: (r) => { (r.ok ? toast.success : toast.error)(r.message); qc.invalidateQueries({ queryKey: ["catalogo"] }); }, onError: (e) => toast.error(e.message) });
   const isAdmin = me.role === "admin";
   const [partnerId, setPartnerId] = useState("default");
+  const retailFn=useServerFn(getRetailPrices);
+  const retail=useQuery({queryKey:["retail-prices"],queryFn:()=>retailFn(),enabled:isAdmin&&partnerId==="retail"});
   const partnersFn = useServerFn(listPartners);
   const partners = useQuery({ queryKey: ["parceiros"], queryFn: () => partnersFn(), enabled: isAdmin });
   return (
     <>
-      <PageHeader title="Catálogo" description="Produtos e preços sincronizados do fornecedor (GET /produtos). Nenhum produto é inventado." actions={isAdmin ? <Button onClick={() => s.mutate()} disabled={s.isPending}><RefreshCw className="mr-1 h-4 w-4" />{s.isPending ? "Sincronizando…" : "Sincronizar catálogo"}</Button> : undefined} />
-      {isAdmin && <div className="mb-4 space-y-3 rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">Configure o preço padrão ou uma tabela individual de revenda. Os valores valem apenas para o sandbox.</p><Select value={partnerId} onValueChange={setPartnerId}><SelectTrigger aria-label="Tabela de preços" className="max-w-sm"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="default">Tabela padrão</SelectItem>{partners.data?.map(p=><SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent></Select></div>}
+      <PageHeader title="Catálogo" description="Produtos avulsos e diagnósticos compostos. Preços independentes para parceiros e clientes finais." actions={isAdmin ? <Button onClick={() => s.mutate()} disabled={s.isPending}><RefreshCw className="mr-1 h-4 w-4" />{s.isPending ? "Sincronizando…" : "Sincronizar catálogo"}</Button> : undefined} />
+      {isAdmin && <div className="mb-4 space-y-3 rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">Configure a tabela padrão dos parceiros, preços individuais ou a tabela exclusiva do cliente final. Os valores valem apenas para o sandbox.</p><Select value={partnerId} onValueChange={setPartnerId}><SelectTrigger aria-label="Tabela de preços" className="max-w-sm"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="default">Parceiros — tabela padrão</SelectItem><SelectItem value="retail">Cliente final — varejo</SelectItem>{partners.data?.map(p=><SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent></Select></div>}
       {q.isLoading ? <LoadingState /> : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !q.data?.length ? <EmptyState title="Catálogo vazio" description={isAdmin ? "Configure a chave de teste e clique em Sincronizar catálogo." : "Aguardando sincronização pelo administrador."} /> : (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <Table>
@@ -58,7 +68,7 @@ function Catalogo() {
                 <TableCell className="uppercase">{p.documentos.join(", ")}</TableCell>
                 <TableCell>{p.pede_autorizacao ? "Exigida" : "—"}</TableCell>
                 {isAdmin && <TableCell>{formatCents(p.cost_cents)}</TableCell>}
-                <TableCell>{isAdmin ? <PriceEditor key={p.id+partnerId} catalogId={p.id} partnerAccountId={partnerId==="default"?null:partnerId} current={partnerId==="default"?p.sale_price_cents:p.partnerPrices.find(x=>x.partner_account_id===partnerId)?.sale_price_cents??null} /> : p.sale_price_cents != null ? formatCents(p.sale_price_cents) : "Não configurado"}</TableCell>
+                <TableCell>{isAdmin && partnerId==="retail" ? retail.isLoading?<span>Carregando…</span>:retail.error?<span>Falha ao carregar</span>:<RetailPriceEditor key={p.id+"retail"} catalogId={p.id} current={retail.data?.find(x=>x.catalog_id===p.id)?.price_cents??null} enabled={retail.data?.find(x=>x.catalog_id===p.id)?.enabled??false}/> : isAdmin ? <PriceEditor key={p.id+partnerId} catalogId={p.id} partnerAccountId={partnerId==="default"?null:partnerId} current={partnerId==="default"?p.sale_price_cents:p.partnerPrices.find(x=>x.partner_account_id===partnerId)?.sale_price_cents??null} /> : p.sale_price_cents != null ? formatCents(p.sale_price_cents) : "Não configurado"}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{formatDateTime(p.synced_at)}</TableCell>
               </TableRow>
             ))}</TableBody>
