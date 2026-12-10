@@ -1,3 +1,4 @@
+import { fiveBaseReport, coverage, brl, type BaseReport } from "./five-bases-report";
 // Relatório derivado; o documento original da fonte permanece intacto.
 // PDF A4, fontes padrão PDF (Times e Helvetica), sem dependências externas.
 export { GROUP_LOGO_DATA_URL } from "./group-brand";
@@ -79,6 +80,7 @@ const productFamily=(name:string)=>{
 };
 export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array {
   if(!logo.jpeg.length||logo.width<=0||logo.height<=0)throw new Error("Logo institucional indisponível.");
+  const bundle=fiveBaseReport(r);
   const pages:string[][]=[];
   let p:string[]=[],y=0,sectionCount=0;
   const bottom=H-BOTTOM;
@@ -233,6 +235,113 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     y+=15;
   }
 
+
+  // Editorial treatment for the composite. Never sum overlapping records or infer a risk score.
+  function composite(bases:BaseReport[]){
+    const cov=coverage(bases);
+    const green=TONES['positivo']!,red=TONES['negativo']!,amber=TONES['alerta']!,neutral=TONES['neutro']!;
+    const toneText=(b:BaseReport)=>!b.informed?"Não informado":b.tone==="negativo"?"Desfavorável":b.tone==="positivo"?"Favorável":b.tone==="alerta"?"Atenção":"Informativo";
+    const label=(str:string)=>str.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
+    function fieldTree(v:ReportValue,path:string[]=[]){
+      if(v==null)return;
+      if(Array.isArray(v)){for(const [i,item] of v.entries())fieldTree(item,[...path,"Registro "+(i+1)]);return;}
+      if(typeof v==="object"){for(const [k,item] of Object.entries(v))if(item!=null)fieldTree(item,[...path,label(k)]);return;}
+      pair(path.join(" · ")||"Informação complementar",v);
+    }
+    function editorialNote(title:string,desc:string,t=neutral){
+      const ls=wrap(desc,10,CW-28),h=37+ls.length*14;
+      if(h>200){line(title,11,"F2",t.ink);line(desc,10);return;}
+      ensure(h+12);rect(M,y,CW,h,t.fill);rect(M,y,3,h,t.ink);
+      text(title,M+13,y+10,10,"F2",t.ink);
+      ls.forEach((v,i)=>text(v,M+13,y+26+i*14,10,"F1",INK));y+=h+12;
+    }
+    function kpi(label:string,value:string,sub:string,x:number,w:number,color:string){
+      rect(x,y,w,78,NAVY);rect(x,y,w,3,color);
+      text(label,x+12,y+11,9,"F2","0.78 0.82 0.87");
+      text(value,x+12,y+25,27,"F3",WHITE);
+      text(sub,x+12,y+60,8,"F1","0.82 0.86 0.90");
+    }
+    section("Resumo executivo");
+    const headline=cov.negative>0?"Resultados desfavoráveis informados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
+    const head=wrap(headline,24,CW-30,"F3"),heroH=49+head.length*28;
+    ensure(heroH+10);rect(M,y,CW,heroH,NAVY);rect(M,y,4,heroH,GOLD);
+    text("PANORAMA EXECUTIVO  /  CINCO BASES",M+15,y+12,9,"F2",GOLD);
+    head.forEach((l,i)=>text(l,M+15,y+30+i*28,24,"F3",WHITE));y+=heroH+12;
+    const kw=(CW-20)/3;
+    kpi("BASES COM RETORNO",cov.informed+"/5","Cobertura do relatório",M,kw,GOLD);
+    kpi("DESFAVORÁVEIS",String(cov.negative),"Bases, não dívidas",M+kw+10,kw,red.ink);
+    kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=94;
+    line("Matriz de resultados",15,"F3");y+=4;
+    rect(M,y,CW,25,NAVY);text("BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
+    text("PENDÊNCIAS / VALOR INFORMADO",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
+    for(const [i,b] of bases.entries()){
+      const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2"),pending=b.indicators.find(i=>i.rotulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="pendencias financeiras");
+      const vals=wrap(pending?.valor??"Não informado",10,203,"F2"),h=Math.max(45,17+Math.max(name.length,vals.length)*14);
+      ensure(h);rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
+      name.forEach((v,j)=>text(v,M+10,y+9+j*14,11,"F2",INK));
+      vals.forEach((v,j)=>text(v,M+182,y+9+j*14,10,"F2",INK));
+      text(toneText(b),M+397,y+11,8.5,"F2",t.ink);rule(M,y+h,CW);y+=h;
+    }
+    y+=12;
+    editorialNote("Atenção à sobreposição de registros","Uma mesma dívida pode constar em mais de uma base. Valores e ocorrências não foram somados. Resultados favoráveis não garantem aprovação de crédito.",amber);
+    bodyPage();section("Painel analítico");
+    line("Comparativo financeiro por base",17,"F3");line("Valor de pendências financeiras explicitamente informado em cada consulta.",10,"F1",MUTED);
+    const max=Math.max(0,...bases.map(b=>b.cents??0));
+    if(cov.amounts){
+      const chartH=5*45+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
+      const top=y+13,x=M+145,barW=CW-265;
+      for(const [i,b] of bases.entries()){
+        const yy=top+i*45,t=toneFor(b.tone);
+        text(b.name,M+12,yy+5,10,"F2",INK);rect(x,yy+8,barW,12,SOFT);
+        if(b.cents!==null&&max>0&&b.cents>0)rect(x,yy+8,barW*b.cents/max,12,t.ink);
+        if(b.cents===null)text("Não informado",x+4,yy+8,8,"F1",MUTED);
+        else right(brl(b.cents),M+CW-12,yy+5,10,"F2",INK);
+        rule(M+12,yy+33,CW-24);
+      }
+      text("Escala proporcional ao maior valor informado; não representa o total de dívidas.",M+12,y+chartH-17,8,"F1",MUTED);y+=chartH+15;
+    }else editorialNote("Comparativo indisponível","As consultas não retornaram valores em formato comparável. Consulte os indicadores individuais.");
+    line("Distribuição dos resultados por base",15,"F3");
+    const groups=[{n:cov.negative,name:"Desfavoráveis",color:red.ink},{n:cov.positive,name:"Favoráveis",color:green.ink},{n:cov.attention,name:"Atenção",color:amber.ink},{n:5-cov.negative-cov.positive-cov.attention,name:"Outros / não informados",color:MUTED}];
+    ensure(75);let gx=M;for(const g of groups){if(g.n){rect(gx,y,CW*g.n/5,22,g.color);gx+=CW*g.n/5;}}
+    y+=31;
+    for(const [i,g] of groups.entries()){
+      const x=M+(i%2)*(CW/2),yy=y+Math.floor(i/2)*21;rect(x,yy+3,8,8,g.color);text(g.name+": "+g.n,x+14,yy,10,"F2",INK);
+    }
+    y+=52;
+    editorialNote("Leitura dos indicadores","A distribuição representa cinco resultados de consultas, não uma nota de risco, probabilidade de inadimplência ou classificação de crédito própria. Scores aparecem somente quando informados.");
+    bodyPage();section("Análise individual por base");
+    for(const [i,b] of bases.entries()){
+      const t=toneFor(b.tone),heading=wrap(b.name,17,CW-70,"F3"),h=34+heading.length*21;
+      ensure(h+100);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
+      text(String(i+1).padStart(2,"0"),M+12,y+12,12,"F2",GOLD);
+      heading.forEach((v,j)=>text(v,M+44,y+8+j*21,17,"F3",WHITE));
+      text("RESULTADO  /  "+toneText(b).toUpperCase(),M+44,y+h-17,8,"F2",GOLD);y+=h+10;
+      line(b.summary,12,"F2",t.ink);
+      if(b.verdictText)line(b.verdictText,10,"F1",INK);
+      if(b.indicators.length)metricGrid(b.indicators.map(a=>({label:a.rotulo,value:a.valor,tone:a.tom})),true);
+      else line("Indicadores específicos não informados.",10,"F1",MUTED);
+      if(b.score!=null){line("Score informado pela consulta",12,"F2");fieldTree(b.score);}
+      if(b.tables.length){for(const t of b.tables)table(t);}
+      else line("Registros individualizados não disponibilizados neste retorno.",9,"F1",MUTED);
+      if(b.diagnostic!=null){line("Informações complementares",12,"F2");fieldTree(b.diagnostic);}
+      y+=8;rule(M,y,CW);y+=13;
+    }
+    const extraIndicators=r.indicators.filter(i=>!bases.some(b=>i.rotulo===b.name||i.rotulo.startsWith(b.name+" — ")));
+    const extraTables=r.tables.filter(t=>!bases.some(b=>t.titulo.startsWith(b.name+" — ")));
+    if(extraIndicators.length||extraTables.length){section("Informações adicionais");if(extraIndicators.length)metricGrid(extraIndicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);for(const t of extraTables)table(t);}
+    bodyPage();section("Identificação e rastreabilidade");
+    metricGrid([{label:"Titular",value:r.titular},{label:"Documento consultado",value:r.document},{label:"Data da consulta",value:r.date},{label:"Finalidade",value:r.purpose}],true);
+    pair("Protocolo do relatório",r.protocol);pair("Produto",r.product);
+    section("Orientações para conferência");
+    const steps=[
+      ["01","Conferir os registros","Verifique se reconhece as informações. Em caso de divergência, solicite esclarecimentos diretamente à base ou ao responsável pelo registro."],
+      ["02","Confirmar valores atualizados","Antes de negociar, confirme credor, contrato, exigibilidade e valor atualizado. O relatório não substitui documentos comprobatórios."],
+      ["03","Planejar a regularização","Avalie as condições oferecidas pelos credores e preserve comprovantes de eventual acordo. A atualização dos registros pode não ser imediata."]
+    ] as const;
+    for(const [n,title,desc] of steps){ensure(60);text(n,M,y+1,12,"F2",GOLD);line(title,12,"F2",INK,30);line(desc,10,"F1",MUTED,30);y+=7;}
+    if(r.test)editorialNote("Validação de ambiente","Este documento foi gerado com dados fictícios. Nenhuma regularização deve ser realizada com base neste exemplo.",amber);
+  }
+
   // Capa editorial: geometria vetorial discreta, logo oficial e identificação.
   p=[];pages.push(p);rect(0,0,W,H,NAVY);
   rect(W-124,0,124,H,BLUE);
@@ -244,8 +353,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   const coverW=CW-84;
   text(productFamily(r.product),M,185,9,"F2",GOLD);
   rect(M,211,54,3,GOLD);
-  text("Relatório",M,231,44,"F3",WHITE);
-  text("de Consulta",M,282,44,"F3",WHITE);
+  text(bundle?"Diagnóstico":"Relatório",M,231,44,"F3",WHITE);
+  text(bundle?"Financeiro":"de Consulta",M,282,44,"F3",WHITE);
   let cy=350;
   const bounded=(s:string,size:number,font:string,max:number,color:string)=>{
     const ls=wrap(s,size,coverW,font);
@@ -261,9 +370,11 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   bounded("Consulta: "+r.date,10,"F1",1,"0.82 0.86 0.90");
   if(r.test){rect(M,H-155,coverW,27,GOLD);text("TESTE — DADOS FICTÍCIOS",M+10,H-148,10,"F2",NAVY);}
   text("THIAGO VIEIRA GROUP | SOLUÇÕES FINANCEIRAS",M,H-108,9,"F2",GOLD);
-  text("Inteligência cadastral e financeira",M,H-91,10,"F1","0.82 0.86 0.90");
+  text(bundle?"Relatório analítico institucional • 5 bases":"Inteligência cadastral e financeira",M,H-91,10,"F1","0.82 0.86 0.90");
   bodyPage();
 
+  if(bundle)composite(bundle);
+  else {
   section("Resumo executivo");
   verdict();
   const metrics:Metric[]=[];
@@ -285,6 +396,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       else pair(path||"Valor",v);
     }
     visit(r.diagnostic,"",0);
+  }
   }
   // Avisos institucionais: seção e conteúdo permanecem juntos, sem detalhes comerciais internos.
   const notice="Documento confidencial, de uso restrito à finalidade informada. As informações refletem os registros disponíveis na data da consulta, podem mudar e não abrangem necessariamente todas as ocorrências. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).";
