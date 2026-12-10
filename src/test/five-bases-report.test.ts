@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {buildInstitutionalPdf,type ReportInput} from "../lib/institutional-report";
 import {fiveBaseReport,coverage,parsePendingAmount} from "../lib/five-bases-report";
-import {BUNDLE_NAME,BUNDLE_MEMBERS} from "../lib/five-bases";
+import {BUNDLE_NAME,BUNDLE_MEMBERS,D6_NAME,D6_MEMBERS} from "../lib/five-bases";
 
 const logo={jpeg:new Uint8Array([255,216,255,217]),width:1,height:1};
 const report:ReportInput={product:BUNDLE_NAME,titular:"PESSOA FICTÍCIA DE TESTE",document:"***.456.789-**",protocol:"QA-5-BASES",purpose:"Consulta do próprio titular (teste)",date:"10/12/2026",test:true,status:"success",verdict:{tom:"neutro",titulo:"Cinco bases consultadas",texto:"Não somar valores entre bases."},score:null,indicators:BUNDLE_MEMBERS.flatMap(b=>[{rotulo:b.name,valor:"2 restrições (dados fictícios)"},{rotulo:b.name+" — Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"},{rotulo:b.name+" — Protestos",valor:"Nada consta",tom:"positivo"}]),tables:[],diagnostic:BUNDLE_MEMBERS.map(b=>({base:b.name,veredito:{tom:"negativo",titulo:"2 restrições (dados fictícios)",texto:"Dados fictícios de teste. Somam R$ 1.850,40."},score:null,diagnostico:null}))};
@@ -42,4 +42,17 @@ describe("five-base premium report",()=>{
   expect(pdf).toContain("DETALHE-EXATO");
  });
  it("keeps the single-product generator independent",()=>expect(fiveBaseReport({...report,product:"Serasa"})).toBeNull());
+});
+
+it("D6 keeps five distinct returns and shows six-base map without double-counting",()=>{
+ const d6:ReportInput={...report,product:D6_NAME,indicators:D6_MEMBERS.flatMap(b=>[{rotulo:b.name,valor:"Consulta concluída"},{rotulo:b.name+" — Pendências financeiras",valor:"2 · R$ 1.850,40"}]),diagnostic:D6_MEMBERS.map(b=>({base:b.name,veredito:{tom:"negativo",titulo:"Resultado de teste",texto:"Dados fictícios"},score:null,diagnostico:null}))};
+ const rows=fiveBaseReport(d6)!;
+ expect(rows.map(r=>r.name)).toEqual(D6_MEMBERS.map(b=>b.name));
+ expect(rows).toHaveLength(5);
+ const pdf=new TextDecoder().decode(buildInstitutionalPdf(d6,logo));
+ expect(pdf).toContain("Mapa das seis bases");
+ expect(pdf).toContain("CADIN");
+ expect(pdf).toContain("SPC + Serasa: um retorno combinado");
+ expect(pdf).not.toContain("/BaseFont /Times-Bold");
+ expect(pdf).not.toContain("R$ 9.252,00");
 });
