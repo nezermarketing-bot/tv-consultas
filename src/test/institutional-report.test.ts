@@ -83,9 +83,10 @@ describe("Avisos institucionais e paginação",()=>{
       const streams=pdf.split("\nstream\n").slice(1).map(s=>s.split("\nendstream")[0]??"");
       const noticePage=streams.find(s=>s.includes("Avisos de utiliza"));
       expect(noticePage).toBeDefined();
-      expect(noticePage).toContain("Documento confidencial");
+      expect(noticePage).toContain("Uso confidencial");
       expect(noticePage).toContain("LGPD");
-      expect(noticePage).toContain("dados fict");
+      expect(noticePage).toContain("DADOS FICT");
+      expect(noticePage).not.toContain("sandbox");
       expect(pdf).not.toMatch(/Partner Hub|PDF original|original arquivado|Fonte dos dados/i);
       if(n>0)expect(pdf).toContain("REGISTRO-"+(n-1));
     }

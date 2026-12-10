@@ -56,3 +56,20 @@ it("D6 keeps five distinct returns and shows six-base map without double-countin
  expect(pdf).not.toContain("/BaseFont /Times-Bold");
  expect(pdf).not.toContain("R$ 9.252,00");
 });
+
+it("keeps sandbox and commercial PDF page contents identical except the discreet footer",()=>{
+ const input:ReportInput={...report,titular:"PESSOA FICTÍCIA",purpose:"Análise de crédito",verdict:{tom:"negativo",titulo:"2 restrições financeiras",texto:"Duas pendências registradas."},product:"SPC/Serasa",indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40"}],diagnostic:null};
+ for(const sample of [input,{...input,product:D6_NAME},{...input,product:BUNDLE_NAME},{...input,product:"Rating"}]){
+  const pages=(test:boolean)=>Array.from(new TextDecoder().decode(buildInstitutionalPdf({...sample,test},logo)).matchAll(/stream\n([\s\S]*?)\nendstream/g),m=>m[1]!).slice(1);
+  const demo=pages(true),commercial=pages(false);
+  expect(demo.length).toBe(commercial.length);
+  expect(demo.length).toBeGreaterThan(0);
+  for(let i=0;i<demo.length;i++){
+   expect(demo[i]).toContain("DADOS FICT");
+   expect(commercial[i]).not.toContain("DADOS FICT");
+   expect(demo[i]!.split("\n").filter(l=>!l.includes("DADOS FICT")).join("\n")).toBe(commercial[i]);
+   expect(demo[i]).not.toContain("AMBIENTE DE TESTE");
+   expect(demo[i]).not.toContain("sandbox");
+  }
+ }
+});
