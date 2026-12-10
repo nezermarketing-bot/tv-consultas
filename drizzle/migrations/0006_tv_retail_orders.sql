@@ -107,7 +107,7 @@ BEGIN
  SELECT * INTO r FROM public.retail_orders WHERE id=_id FOR UPDATE;
  IF NOT FOUND OR r.status NOT IN('paid','processing') THEN RETURN; END IF;
  SELECT count(*),count(*) FILTER(WHERE status IN('success','no_records')) INTO n,complete FROM public.retail_order_components WHERE order_id=r.id;
- IF n<>CASE WHEN r.product_slug='diagnostico-cinco-bases' THEN 5 ELSE 1 END OR n<>complete OR _report->>'teste' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'resultado incompleto'; END IF;
+ IF n<>(CASE WHEN r.product_slug='diagnostico-cinco-bases' THEN 5 ELSE 1 END) OR n<>complete OR _report->>'teste' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'resultado incompleto'; END IF;
  UPDATE public.retail_orders SET status='completed',result=_report,completed_at=now(),retention_until=now()+interval '90 days' WHERE id=r.id;
  INSERT INTO public.retail_email_outbox(order_id) VALUES(r.id) ON CONFLICT DO NOTHING;
 END $$;
