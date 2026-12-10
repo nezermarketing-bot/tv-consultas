@@ -17,10 +17,10 @@ jobs:
       - run: bun run build
       - name: Renderizar amostras de relatórios
         run: |
-          bun scripts/render-report-fixtures.ts
-          if ! command -v pdftoppm >/dev/null; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          if ! command -v pdftoppm >/dev/null || ! command -v convert >/dev/null || ! command -v identify >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils imagemagick
           fi
+          bun scripts/render-report-fixtures.ts
           for pdf in report-preview/*.pdf; do
             pdfinfo "$pdf"
             pdftotext "$pdf" "${pdf%.pdf}.txt"
