@@ -52,7 +52,10 @@ it("D6 keeps five distinct returns and shows six-base map without double-countin
  const pdf=new TextDecoder().decode(buildInstitutionalPdf(d6,logo));
  expect(pdf).toContain("Mapa das seis bases");
  expect(pdf).toContain("CADIN");
- expect(pdf).toContain("SPC + Serasa: um retorno combinado");
+ expect(pdf).toContain("SPC / SERASA");
+ expect(pdf).not.toContain("Retorno combinado: resultados");
+ expect(pdf).not.toContain("Leitura dos indicadores");
+ expect(pdf).toContain("HOMOLOGA");
  expect(pdf).not.toContain("/BaseFont /Times-Bold");
  expect(pdf).not.toContain("R$ 9.252,00");
 });
