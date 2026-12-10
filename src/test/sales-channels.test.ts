@@ -23,7 +23,7 @@ describe("D6 versioned composition",()=>{
  it("requires CADIN, not the redundant Serasa call",()=>{
   const rows=D6_MEMBERS.map((b,i)=>({slug:b.slug,label:b.name,status:"success",protocol:"d6"+i,updated_at:"2026-12-10",result:{teste:true,situacao:"concluida",relatorio:{titular:"Fixture",veredito:null,score:null,indicadores:[{rotulo:"Pendências",valor:"R$ 100,00"}],tabelas:[]},diagnostico:null}}));
   expect(rows).toHaveLength(5);
-  expect(rows.some(x=>x.slug==="serasa")).toBe(false);
+  expect(rows.map(x=>String(x.slug))).not.toContain("serasa");
   expect(rows.some(x=>x.slug==="cadin")).toBe(true);
   expect(bundleProgress(rows,D6_SLUG).ready).toBe(true);
   expect(bundleProgress(rows).ready).toBe(false);
