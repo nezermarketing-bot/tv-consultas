@@ -354,7 +354,6 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       p.push(fill+" rg "+(stroke?stroke+" RG "+w+" w ":"")+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c "+(stroke?"B":"f"));
     };
     const center=(v:string,x:number,t:number,size=10,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
-    const accent=(v:string)=>toneFor(v).ink;
     section("Mapa do crédito");
     line("Quatro dimensões de leitura do relatório. A roda mostra a disponibilidade de informações, não uma fórmula de aprovação.",10,"F1",MUTED);
     ensure(338);
@@ -417,7 +416,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       section(group.title,60);
       metricGrid(group.items.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
     }
-    const other=m.remaining.filter(i=>!essentials.includes(i));
+    const other=m.remaining;
     if(other.length){section("Outros indicadores");metricGrid(other.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);}
     const clean=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
     function fields(v:ReportValue,path:string[]=[],depth=0){
@@ -470,7 +469,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   bodyPage();
 
   if(bundle)composite(bundle);
-  else if(rating)ratingDashboard();
+  else if(rating&&(r.status!=="no_records"||r.score!=null||r.indicators.length||r.tables.length||r.diagnostic!=null))ratingDashboard();
   else {
   section("Resumo executivo");
   verdict();
