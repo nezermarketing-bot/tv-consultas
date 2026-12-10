@@ -109,7 +109,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     right("RELATÓRIO DE CONSULTA",W-M,19,9,"F2",WHITE);
     right(r.document,W-M,36,9,"F1","0.82 0.86 0.90");
     rect(0,74,W,2,GOLD);y=99;
-    if(r.test){rect(M,y,CW,21,TONES['alerta']!.fill);rect(M,y,3,21,TONES['alerta']!.ink);text("AMBIENTE DE TESTE — DADOS FICTÍCIOS",M+10,y+5,9,"F2",TONES['alerta']!.ink);y+=33;}
+    if(r.test){if(d6){text("HOMOLOGAÇÃO • DADOS FICTÍCIOS",M,y+3,8,"F2",MUTED);y+=18;}else{rect(M,y,CW,21,TONES['alerta']!.fill);rect(M,y,3,21,TONES['alerta']!.ink);text("AMBIENTE DE TESTE — DADOS FICTÍCIOS",M+10,y+5,9,"F2",TONES['alerta']!.ink);y+=33;}}
   }
   function ensure(h:number){if(y+h>bottom)bodyPage();}
   function line(s:string,size=10,font="F1",color=INK,indent=0,justify=false){
@@ -242,7 +242,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
   function d6Map(bases:BaseReport[]){
     section("Mapa das seis bases");
-    line("Cobertura prevista de seis bases em cinco consultas. SPC e Serasa compartilham um único retorno.",10,"F1",MUTED);
+    line("Panorama integrado das informações cadastrais e financeiras.",10,"F1",MUTED);
     ensure(354);
     const cx=W/2,cy=y+171;
     const circle=(x:number,top:number,rad:number,fill:string,stroke:string,w=1)=>{
@@ -266,9 +266,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       center(pt.n.name,pt.x,pt.t-10,9,"F2",WHITE);
       center(pt.n.group?"Combinado":b?.informed?"Informado":"Sem retorno",pt.x,pt.t+4,7.4,"F1","0.82 0.86 0.90");
     }
-    center("SPC + Serasa: um retorno combinado, sem duplicação de valores.",cx,y+327,9,"F1","0.82 0.86 0.90");
+    center("SPC / SERASA  •  SCPC  •  QUOD  •  CENPROT  •  CADIN",cx,y+327,9,"F1","0.82 0.86 0.90");
     y+=360;
-    line("O mapa representa cobertura e disponibilidade de informação, não pontuação ou decisão de crédito.",9,"F1",MUTED);
     bodyPage();
   }
   function composite(bases:BaseReport[]){
@@ -303,8 +302,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     text(d6?"PANORAMA EXECUTIVO  /  D6":"PANORAMA EXECUTIVO  /  CINCO BASES",M+15,y+12,9,"F2",GOLD);
     head.forEach((l,i)=>text(l,M+15,y+30+i*28,24,"F3",WHITE));y+=heroH+12;
     const kw=(CW-20)/3;
-    kpi(d6?"CONSULTAS COM RETORNO":"BASES COM RETORNO",cov.informed+"/5",d6?"Cinco consultas / 6 bases":"Cobertura do relatório",M,kw,GOLD);
-    kpi("DESFAVORÁVEIS",String(cov.negative),d6?"Consultas, não dívidas":"Bases, não dívidas",M+kw+10,kw,red.ink);
+    kpi(d6?"CONSULTAS CONCLUÍDAS":"BASES COM RETORNO",cov.informed+"/5",d6?"Cobertura integrada":"Cobertura do relatório",M,kw,GOLD);
+    kpi("DESFAVORÁVEIS",String(cov.negative),d6?"Resultados identificados":"Bases, não dívidas",M+kw+10,kw,red.ink);
     kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=94;
     line("Matriz de resultados",15,"F3");y+=4;
     rect(M,y,CW,25,NAVY);text(d6?"CONSULTA / BASE":"BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
@@ -319,9 +318,9 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       text(toneText(b),M+397,y+11,8.5,"F2",t.ink);rule(M,y+h,CW);y+=h;
     }
     y+=12;
-    editorialNote("Atenção à sobreposição de registros","Uma mesma dívida pode constar em mais de uma base. Valores e ocorrências não foram somados. Resultados favoráveis não garantem aprovação de crédito.",amber);
+    if(!d6)editorialNote("Atenção à sobreposição de registros","Uma mesma dívida pode constar em mais de uma base. Valores e ocorrências não foram somados. Resultados favoráveis não garantem aprovação de crédito.",amber);
     bodyPage();section("Painel analítico");
-    line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");line("Valor de pendências financeiras explicitamente informado em cada consulta.",10,"F1",MUTED);
+    line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");if(!d6)line("Valor de pendências financeiras explicitamente informado em cada consulta.",10,"F1",MUTED);
     const max=Math.max(0,...bases.map(b=>b.cents??0));
     if(cov.amounts){
       const chartH=5*45+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
@@ -334,7 +333,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
         else right(brl(b.cents),M+CW-12,yy+5,10,"F2",INK);
         rule(M+12,yy+33,CW-24);
       }
-      text("Escala proporcional ao maior valor informado; não representa o total de dívidas.",M+12,y+chartH-17,8,"F1",MUTED);y+=chartH+15;
+      text(d6?"Valores por consulta, não cumulativos.":"Escala proporcional ao maior valor informado; não representa o total de dívidas.",M+12,y+chartH-17,8,"F1",MUTED);y+=chartH+15;
     }else editorialNote("Comparativo indisponível","As consultas não retornaram valores em formato comparável. Consulte os indicadores individuais.");
     line(d6?"Distribuição dos cinco retornos":"Distribuição dos resultados por base",15,"F3");
     const groups=[{n:cov.negative,name:"Desfavoráveis",color:red.ink},{n:cov.positive,name:"Favoráveis",color:green.ink},{n:cov.attention,name:"Atenção",color:amber.ink},{n:5-cov.negative-cov.positive-cov.attention,name:"Outros / não informados",color:MUTED}];
@@ -344,7 +343,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       const x=M+(i%2)*(CW/2),yy=y+Math.floor(i/2)*21;rect(x,yy+3,8,8,g.color);text(g.name+": "+g.n,x+14,yy,10,"F2",INK);
     }
     y+=52;
-    editorialNote("Leitura dos indicadores","A distribuição representa cinco resultados de consultas, não uma nota de risco, probabilidade de inadimplência ou classificação de crédito própria. Scores aparecem somente quando informados.");
+    if(!d6)editorialNote("Leitura dos indicadores","A distribuição representa cinco resultados de consultas, não uma nota de risco, probabilidade de inadimplência ou classificação de crédito própria. Scores aparecem somente quando informados.");
     bodyPage();section(d6?"Análise individual por consulta":"Análise individual por base");
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),heading=wrap(b.name,17,CW-70,"F3"),h=34+heading.length*21;
@@ -352,15 +351,13 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       text(String(i+1).padStart(2,"0"),M+12,y+12,12,"F2",GOLD);
       heading.forEach((v,j)=>text(v,M+44,y+8+j*21,17,"F3",WHITE));
       text("RESULTADO  /  "+toneText(b).toUpperCase(),M+44,y+h-17,8,"F2",GOLD);y+=h+10;
-      if(d6&&b.name==="SPC/Serasa")line("Retorno combinado: resultados não separados sem discriminação expressa da fonte.",9,"F1",MUTED);
-      if(d6&&b.name==="CADIN")line("Registros informados referentes ao cadastro de débitos do setor público.",9,"F1",MUTED);
       line(b.summary,12,"F2",t.ink);
-      if(b.verdictText)line(b.verdictText,10,"F1",INK);
+      if(b.verdictText&&b.verdictText!==b.summary)line(b.verdictText,10,"F1",INK);
       if(b.indicators.length)metricGrid(b.indicators.map(a=>({label:a.rotulo,value:a.valor,tone:a.tom})),true);
       else line("Indicadores específicos não informados.",10,"F1",MUTED);
       if(b.score!=null){line("Score informado pela consulta",12,"F2");fieldTree(b.score);}
       if(b.tables.length){for(const t of b.tables)table(t);}
-      else line("Registros individualizados não disponibilizados neste retorno.",9,"F1",MUTED);
+      else if(!d6)line("Registros individualizados não disponibilizados neste retorno.",9,"F1",MUTED);
       if(b.diagnostic!=null){line("Informações complementares",12,"F2");fieldTree(b.diagnostic);}
       y+=8;rule(M,y,CW);y+=13;
     }
@@ -528,8 +525,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   }
   }
   // Avisos institucionais: seção e conteúdo permanecem juntos, sem detalhes comerciais internos.
-  const notice="Documento confidencial, de uso restrito à finalidade informada. As informações refletem os registros disponíveis na data da consulta, podem mudar e não abrangem necessariamente todas as ocorrências. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).";
-  const testNotice="ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.";
+  const notice=(d6?"Consulta SPC/Serasa integrada; valores não cumulativos entre fontes. Ausência de informação não equivale a ausência de registros. O mapa indica cobertura, não pontuação de crédito. ":"")+"Documento confidencial, de uso restrito à finalidade informada. As informações refletem os registros disponíveis na data da consulta, podem mudar e não abrangem necessariamente todas as ocorrências. Este relatório auxilia a análise, não constitui garantia de crédito nem parecer jurídico. Trate os dados conforme a Lei 13.709/2018 (LGPD).";
+  const testNotice=d6?"Homologação: dados fictícios, sem validade para decisões reais.":"ATENÇÃO: dados fictícios de sandbox. Não utilizar em decisões reais.";
   const noticeHeight=wrap(notice,10,CW).length*15+(r.test?5+wrap(testNotice,10,CW,"F2").length*15:0);
   section("Avisos de utilização",noticeHeight);
   line(notice,10,"F1",INK,0,true);
