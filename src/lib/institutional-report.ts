@@ -1,3 +1,4 @@
+import { isRating, ratingModel } from "./rating-report";
 import { fiveBaseReport, coverage, brl, type BaseReport } from "./five-bases-report";
 // Relatório derivado; o documento original da fonte permanece intacto.
 // PDF A4, fontes padrão PDF (Times e Helvetica), sem dependências externas.
@@ -80,7 +81,7 @@ const productFamily=(name:string)=>{
 };
 export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array {
   if(!logo.jpeg.length||logo.width<=0||logo.height<=0)throw new Error("Logo institucional indisponível.");
-  const bundle=fiveBaseReport(r);
+  const bundle=fiveBaseReport(r),rating=isRating(r);
   const pages:string[][]=[];
   let p:string[]=[],y=0,sectionCount=0;
   const bottom=H-BOTTOM;
@@ -152,7 +153,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     for(let i=0;i<metrics.length;i+=2){
       const group=metrics.slice(i,i+2);
       const info=group.map(c=>{
-        const size=compact?11:15, step=compact?15:19;
+        const size=rating?(compact?13:16):(compact?11:15), step=rating?(compact?17:20):(compact?15:19);
         const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
         const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
         return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
@@ -164,7 +165,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       }
       const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
       info.forEach((a,j)=>{
-        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);rect(x,y,3,h,a.t?.ink??GOLD);
+        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);if(rating)rect(x,y,w,3,a.t?.ink??GOLD);else rect(x,y,3,h,a.t?.ink??GOLD);
         a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
         const vtop=y+14+a.lbl.length*12;
         a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
@@ -345,6 +346,94 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     // The permanent test banner and final legal notice already communicate sandbox limitations.
   }
 
+
+  function ratingDashboard(){
+    const m=ratingModel(r),teal="0.035 0.43 0.39",cyan="0.08 0.38 0.62",light="0.90 0.93 0.96";
+    const circle=(x:number,t:number,rad:number,fill:string,stroke?:string,w=1)=>{
+      const k=rad*0.55228475,yy=H-t;
+      p.push(fill+" rg "+(stroke?stroke+" RG "+w+" w ":"")+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c "+(stroke?"B":"f"));
+    };
+    const center=(v:string,x:number,t:number,size=10,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
+    section("Mapa do crédito");
+    line("Quatro dimensões de leitura do relatório. A roda mostra a disponibilidade de informações, não uma fórmula de aprovação.",10,"F1",MUTED);
+    ensure(338);
+    const mapY=y+5,cx=W/2,cy=mapY+158;
+    rect(M,y,CW,324,WHITE);outline(M,y,CW,324);
+    const coords=[[cx,cy-105],[cx+125,cy],[cx,cy+105],[cx-125,cy]] as const;
+    const items=[
+      {title:"BUREAUS",detail:"Restrições",has:m.groups[0]!.items.length>0},
+      {title:"BACEN / SCR",detail:"Carteira de crédito",has:m.groups[1]!.items.length>0},
+      {title:"RATING",detail:"Classe ou score",has:!!m.classLabel||m.score!==null},
+      {title:"RESULTADO",detail:"Conclusão informada",has:!!r.verdict},
+    ];
+    circle(cx,cy,92,WHITE,light,8);
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24;segment(cx+99*Math.cos(a),cy+99*Math.sin(a),cx+103*Math.cos(a),cy+103*Math.sin(a),i%12===0?GOLD:BORDER,0.8);
+    }
+    circle(cx,cy,67,NAVY,GOLD,1.6);circle(cx,cy,60,NAVY,"0.18 0.29 0.39",0.65);
+    center("RATING",cx,cy-39,9,"F2",GOLD);
+    center(m.classLabel??"—",cx,cy-21,37,"F2",WHITE);
+    center(m.classLabel?"CLASSE INFORMADA":"SEM CLASSE",cx,cy+27,8,"F2","0.82 0.86 0.90");
+    for(const [i,c] of coords.entries()){
+      const item=items[i]!,color=item.has?teal:MUTED;
+      circle(c[0],c[1],15,WHITE,color,1.7);center(String(i+1),c[0],c[1]-7,12,"F2",color);
+      const xx=i===1?cx+166:i===3?cx-166:cx,tt=i===0?cy-151:i===2?cy+124:cy+20;
+      center(item.title,xx,tt,9,"F2",INK);
+      center(item.has?"Informado":"Não informado",xx,tt+13,8,"F1",color);
+    }
+    y+=338;
+    line("Mapa de informação • quatro dimensões",9,"F2",MUTED);
+    const tw=(CW-12)/2;
+    ensure(84);
+    for(const [i,k] of [{label:"CLASSE DE RATING",value:m.classLabel??"Não informada",color:GOLD},{label:"SCORE INFORMADO",value:m.score??"Não informado",color:cyan}].entries()){
+      const x=M+i*(tw+12),lines=wrap(k.value,18,tw-24,"F2");
+      rect(x,y,tw,74,NAVY);rect(x,y,tw,3,k.color);
+      text(k.label,x+12,y+13,9,"F2",GOLD);
+      lines.slice(0,2).forEach((l,j)=>text(l,x+12,y+30+j*19,18,"F2",WHITE));
+    }
+    y+=87;
+    if(m.score!==null||r.indicators.length||r.tables.length||r.diagnostic!=null)bodyPage();
+    section("Resumo executivo");
+    verdict();
+    if(m.score!==null){
+      const scale=m.fraction;
+      ensure(83);rect(M,y,CW,68,WHITE);outline(M,y,CW,68);
+      text("SCORE INFORMADO",M+12,y+9,9,"F2",MUTED);
+      const shown=m.limit!==null&&scale!==null&&!m.score.includes("/")?m.score+" / "+m.limit:m.score;
+      const short=shown.length<=14?shown:"Ver detalhes";
+      text(short,M+12,y+25,21,"F2",INK);
+      if(scale!==null){
+        const x=M+170,w=CW-190;rect(x,y+24,w,10,light);if(scale>0)rect(x,y+24,w*scale,10,cyan);
+        text("Posição na escala informada",x,y+40,9,"F1",MUTED);
+      }else text("Escala não confirmada; sem indicador proporcional.",M+170,y+30,9,"F1",MUTED);
+      y+=81;
+      if(m.score.length>14)pair("Score informado",m.score);
+    }
+    for(const group of m.groups){
+      if(!group.items.length)continue;
+      section(group.title,60);
+      metricGrid(group.items.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
+    }
+    const other=m.remaining.filter(i=>!m.classLabel||i!==m.grade);
+    if(other.length){section("Outros indicadores");metricGrid(other.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);}
+    const clean=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
+    function fields(v:ReportValue,path:string[]=[],depth=0){
+      if(v==null)return;
+      if(depth>25){pair(path.join(" · "),v);return;}
+      if(Array.isArray(v)){v.forEach((a,i)=>fields(a,[...path,"Registro "+(i+1)],depth+1));return;}
+      if(typeof v==="object"){Object.entries(v).forEach(([k,a])=>{if(a!=null)fields(a,[...path,clean(k)],depth+1);});return;}
+      pair(path.join(" · ")||"Informação complementar",v);
+    }
+    if(r.score!==null&&typeof r.score==="object"){section("Detalhes do score");fields(r.score);}
+    if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
+    if(r.diagnostic!=null){section("Informações complementares");fields(r.diagnostic);}
+    section("Identificação e rastreabilidade",130);
+    const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol]] as const;
+    for(const [k,v] of identity){const ls=wrap(v,10,CW-140),h=Math.max(23,10+ls.length*13);ensure(h);rect(M,y,CW,h,WHITE);text(k,M+10,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+130,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;}
+    section("Como interpretar o resultado",80);
+    line("O Rating e o score reproduzem os dados informados, sem representar decisão da TV Consultas nem garantia de aprovação. Dados ausentes não equivalem a nada consta. Confira os registros e confirme os valores com as instituições responsáveis.",10);
+  }
+
   // Capa editorial: geometria vetorial discreta, logo oficial e identificação.
   p=[];pages.push(p);rect(0,0,W,H,NAVY);
   rect(W-124,0,124,H,BLUE);
@@ -356,8 +445,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   const coverW=CW-84;
   text(productFamily(r.product),M,185,9,"F2",GOLD);
   rect(M,211,54,3,GOLD);
-  text(bundle?"Diagnóstico":"Relatório",M,231,44,"F3",WHITE);
-  text(bundle?"Financeiro":"de Consulta",M,282,44,"F3",WHITE);
+  text(rating?"Rating":bundle?"Diagnóstico":"Relatório",M,231,44,"F3",WHITE);
+  text(rating?"de crédito":bundle?"Financeiro":"de Consulta",M,282,44,"F3",WHITE);
   let cy=350;
   const bounded=(s:string,size:number,font:string,max:number,color:string)=>{
     const ls=wrap(s,size,coverW,font);
@@ -377,6 +466,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   bodyPage();
 
   if(bundle)composite(bundle);
+  else if(rating&&(r.status!=="no_records"||r.score!=null||r.indicators.length||r.tables.length||r.diagnostic!=null))ratingDashboard();
   else {
   section("Resumo executivo");
   verdict();
@@ -417,7 +507,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   put("<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(7+i*2)+" 0 R").join(" ")+"] >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  put("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>");
+  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+(rating?"Helvetica-Bold":"Times-Bold")+" /Encoding /WinAnsiEncoding >>");
   objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+logo.jpeg.length+" >>\nstream\n"),logo.jpeg,enc.encode("\nendstream")]));
   pages.forEach((page,i)=>{const id=7+i*2;put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents "+(id+1)+" 0 R >>");const stream=page.join("\n");put("<< /Length "+enc.encode(stream).length+" >>\nstream\n"+stream+"\nendstream");});
   const parts=[enc.encode("%PDF-1.4\n")];let offset=parts[0]!.length;const offsets=[0];
