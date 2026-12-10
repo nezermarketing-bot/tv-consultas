@@ -6,7 +6,7 @@ import {parseDocument} from "./documents";
 import {isSandboxFixture} from "./sandbox-fixtures";
 async function verifiedEmail(userId:string){
  const db=await admin();const {data,error}=await db.auth.admin.getUserById(userId);
- if(error||!data.user?.email_confirmed_at||!data.user.email)throw Error("Confirme seu e-mail antes de continuar.");
+ if(error||!data.user?.email_confirmed_at||!data.user.email||data.user.app_metadata["tv_crm_sso"]===true)throw Error("Confirme seu e-mail antes de continuar.");
  return data.user.email.trim().toLowerCase();
 }
 export const createRetailOrder=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>z.object({slug:z.string().regex(/^[a-z0-9-]{1,64}$/),document:z.string().max(20),price:z.number().int().min(100).max(10000000),attempt:z.string().uuid(),confirm:z.literal(true)}).strict().parse(d)).handler(async({data,context})=>{
