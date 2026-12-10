@@ -1,10 +1,19 @@
+import { BUNDLE_NAME, BUNDLE_MEMBERS } from "../src/lib/five-bases";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { buildInstitutionalPdf, type ReportInput } from "../src/lib/institutional-report";
+import { execFileSync } from "node:child_process";
+import { buildInstitutionalPdf, GROUP_LOGO_DATA_URL, type ReportInput } from "../src/lib/institutional-report";
 
-// Amostras totalmente fictícias. JPEG neutro válido, sem depender de rede ou de logo real no CI.
-const logo={jpeg:new Uint8Array(Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAJABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJoAPEf/2Q==","base64")),width:16,height:9};
+// Amostras fictícias; marca oficial incorporada, sem requisições externas.
+const source=Buffer.from(GROUP_LOGO_DATA_URL.split(",")[1]!,"base64");
+const jpeg=execFileSync("convert",["webp:-","-background","#021226","-alpha","remove","-alpha","off","-resize","1200x1200>","-quality","96","jpeg:-"],{input:source});
+const dims=execFileSync("identify",["-format","%w %h","jpeg:-"],{input:jpeg}).toString().trim().split(" ").map(Number);
+const logo={jpeg:new Uint8Array(jpeg),width:dims[0]!,height:dims[1]!};
 const base:ReportInput={product:"Diagnóstico Nacional de Dívidas",titular:"PESSOA FICTÍCIA PARA HOMOLOGAÇÃO",document:"***.456.789-**",protocol:"QA-001",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições (dados fictícios)",texto:"Demonstração de layout com registros fictícios, sem validade para decisões reais."},score:{valor:650,observacao:"Exemplo fictício"},indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"},{rotulo:"Protestos",valor:"Nada consta",tom:"positivo"}],tables:[{titulo:"Pendências financeiras",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA S.A.","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA LTDA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null};
+const five:ReportInput={...base,product:BUNDLE_NAME,protocol:"QA-5-BASES",score:null,tables:[],verdict:{tom:"neutro",titulo:"Cinco bases consultadas",texto:"Não somar valores entre bases."},indicators:BUNDLE_MEMBERS.flatMap(b=>[{rotulo:b.name,valor:"2 restrições (dados fictícios)"},{rotulo:b.name+" — Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"},{rotulo:b.name+" — Protestos",valor:"Nada consta",tom:"positivo"}]),diagnostic:BUNDLE_MEMBERS.map(b=>({base:b.name,veredito:{tom:"negativo",titulo:"2 restrições (dados fictícios)",texto:"Dados fictícios de teste. Somam R$ 1.850,40."},score:null,diagnostico:null}))};
 const cases:Record<string,ReportInput>={
+ "04-cinco-bases-premium":five,
+ "05-cinco-bases-incompleto":{...five,indicators:[],diagnostic:null},
+ "06-cinco-bases-registros":{...five,tables:[{...base.tables[0]!,titulo:"Serasa — Pendências financeiras"}]},
  "01-diagnostico":base,
  "02-nada-consta":{...base,product:"QUOD",status:"no_records",verdict:null,score:null,indicators:[],tables:[]},
  "03-registros-extensos":{...base,product:"BACEN / SCR",tables:[{...base.tables[0]!,linhas:Array.from({length:90},(_,i)=>["15/03/2025","CREDOR FICTÍCIO "+(i+1),"CONTRATO-"+i,"R$ 1,00"]),total:null}]},
