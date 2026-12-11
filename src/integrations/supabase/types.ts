@@ -48,6 +48,51 @@ export type Database = {
         }
         Relationships: []
       }
+      bundle_components: {
+        Row: {
+          cost_cents: number
+          label: string
+          protocol: string | null
+          request_id: string
+          result: Json | null
+          slug: string
+          status: string
+          submitted_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cost_cents: number
+          label: string
+          protocol?: string | null
+          request_id: string
+          result?: Json | null
+          slug: string
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cost_cents?: number
+          label?: string
+          protocol?: string | null
+          request_id?: string
+          result?: Json | null
+          slug?: string
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bundle_components_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "consultation_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       consultation_requests: {
         Row: {
           authorization_id: string | null
@@ -265,6 +310,92 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "consultation_requests"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_partner_links: {
+        Row: {
+          created_at: string
+          crm_partner_id: string
+          crm_user_id: string
+          local_user_id: string
+          org_id: string
+          partner_account_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          crm_partner_id: string
+          crm_user_id: string
+          local_user_id: string
+          org_id: string
+          partner_account_id: string
+        }
+        Update: {
+          created_at?: string
+          crm_partner_id?: string
+          crm_user_id?: string
+          local_user_id?: string
+          org_id?: string
+          partner_account_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_partner_links_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_partner_links_partner_account_id_fkey"
+            columns: ["partner_account_id"]
+            isOneToOne: true
+            referencedRelation: "partner_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_sso_consumed: {
+        Row: {
+          expires_at: string
+          nonce: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          nonce: string
+        }
+        Update: {
+          expires_at?: string
+          nonce?: string
+        }
+        Relationships: []
+      }
+      crm_sso_sessions: {
+        Row: {
+          expires_at: string
+          local_user_id: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          local_user_id: string
+          session_id: string
+        }
+        Update: {
+          expires_at?: string
+          local_user_id?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_sso_sessions_local_user_id_fkey"
+            columns: ["local_user_id"]
+            isOneToOne: false
+            referencedRelation: "crm_partner_links"
+            referencedColumns: ["local_user_id"]
           },
         ]
       }
@@ -799,11 +930,264 @@ export type Database = {
           },
         ]
       }
+      retail_email_outbox: {
+        Row: {
+          attempts: number
+          order_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          order_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          order_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retail_email_outbox_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "retail_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      retail_order_components: {
+        Row: {
+          cost_cents: number
+          label: string
+          order_id: string
+          protocol: string | null
+          result: Json | null
+          slug: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cost_cents: number
+          label: string
+          order_id: string
+          protocol?: string | null
+          result?: Json | null
+          slug: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cost_cents?: number
+          label?: string
+          order_id?: string
+          protocol?: string | null
+          result?: Json | null
+          slug?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retail_order_components_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "retail_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      retail_orders: {
+        Row: {
+          attempt: string
+          catalog_id: string
+          completed_at: string | null
+          cost_cents: number
+          created_at: string
+          document_canonical: string
+          document_masked: string
+          email: string
+          id: string
+          org_id: string
+          paid_at: string | null
+          price_cents: number
+          product_name: string
+          product_slug: string
+          result: Json | null
+          retention_until: string | null
+          status: string
+          stripe_payment: string | null
+          stripe_session: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt: string
+          catalog_id: string
+          completed_at?: string | null
+          cost_cents: number
+          created_at?: string
+          document_canonical: string
+          document_masked: string
+          email: string
+          id?: string
+          org_id: string
+          paid_at?: string | null
+          price_cents: number
+          product_name: string
+          product_slug: string
+          result?: Json | null
+          retention_until?: string | null
+          status?: string
+          stripe_payment?: string | null
+          stripe_session?: string | null
+          user_id: string
+        }
+        Update: {
+          attempt?: string
+          catalog_id?: string
+          completed_at?: string | null
+          cost_cents?: number
+          created_at?: string
+          document_canonical?: string
+          document_masked?: string
+          email?: string
+          id?: string
+          org_id?: string
+          paid_at?: string | null
+          price_cents?: number
+          product_name?: string
+          product_slug?: string
+          result?: Json | null
+          retention_until?: string | null
+          status?: string
+          stripe_payment?: string | null
+          stripe_session?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retail_orders_catalog_id_fkey"
+            columns: ["catalog_id"]
+            isOneToOne: false
+            referencedRelation: "provider_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "retail_orders_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      retail_product_prices: {
+        Row: {
+          catalog_id: string
+          enabled: boolean
+          org_id: string
+          price_cents: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          catalog_id: string
+          enabled?: boolean
+          org_id: string
+          price_cents: number
+          updated_at?: string
+        }
+        Update: {
+          catalog_id?: string
+          enabled?: boolean
+          org_id?: string
+          price_cents?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retail_product_prices_catalog_id_fkey"
+            columns: ["catalog_id"]
+            isOneToOne: false
+            referencedRelation: "provider_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "retail_product_prices_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supplier_cost_events: {
+        Row: {
+          channel: string
+          created_at: string
+          environment: Database["public"]["Enums"]["provider_env"]
+          expected_cost_cents: number
+          id: string
+          org_id: string
+          product_slug: string
+          provider_protocol: string | null
+          reference_id: string
+          reference_type: string
+          reported_cost_cents: number | null
+          settlement_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel: string
+          created_at?: string
+          environment: Database["public"]["Enums"]["provider_env"]
+          expected_cost_cents: number
+          id?: string
+          org_id: string
+          product_slug: string
+          provider_protocol?: string | null
+          reference_id: string
+          reference_type: string
+          reported_cost_cents?: number | null
+          settlement_status?: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          environment?: Database["public"]["Enums"]["provider_env"]
+          expected_cost_cents?: number
+          id?: string
+          org_id?: string
+          product_slug?: string
+          provider_protocol?: string | null
+          reference_id?: string
+          reference_type?: string
+          reported_cost_cents?: number | null
+          settlement_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_cost_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wallet_accounts: {
         Row: {
           balance_cents: number
           created_at: string
           environment: Database["public"]["Enums"]["provider_env"]
+          frozen_at: string | null
+          frozen_reason: string | null
           id: string
           is_fictitious: boolean
           org_id: string
@@ -815,6 +1199,8 @@ export type Database = {
           balance_cents?: number
           created_at?: string
           environment: Database["public"]["Enums"]["provider_env"]
+          frozen_at?: string | null
+          frozen_reason?: string | null
           id?: string
           is_fictitious?: boolean
           org_id: string
@@ -825,6 +1211,8 @@ export type Database = {
           balance_cents?: number
           created_at?: string
           environment?: Database["public"]["Enums"]["provider_env"]
+          frozen_at?: string | null
+          frozen_reason?: string | null
           id?: string
           is_fictitious?: boolean
           org_id?: string
@@ -860,6 +1248,7 @@ export type Database = {
           org_id: string
           request_id: string | null
           reserved_after: number
+          topup_id: string | null
           wallet_id: string
         }
         ComputedFields: never
@@ -874,6 +1263,7 @@ export type Database = {
           org_id: string
           request_id?: string | null
           reserved_after: number
+          topup_id?: string | null
           wallet_id: string
         }
         Update: {
@@ -887,6 +1277,7 @@ export type Database = {
           org_id?: string
           request_id?: string | null
           reserved_after?: number
+          topup_id?: string | null
           wallet_id?: string
         }
         Relationships: [
@@ -895,6 +1286,13 @@ export type Database = {
             columns: ["request_id"]
             isOneToOne: false
             referencedRelation: "consultation_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallet_ledger_topup_id_fkey"
+            columns: ["topup_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_topups"
             referencedColumns: ["id"]
           },
           {
@@ -952,6 +1350,107 @@ export type Database = {
           },
         ]
       }
+      wallet_stripe_reversals: {
+        Row: {
+          created_at: string
+          event_id: string
+          kind: string
+          payment_id: string
+          topup_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_id: string
+          kind: string
+          payment_id: string
+          topup_id: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          kind?: string
+          payment_id?: string
+          topup_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_stripe_reversals_topup_id_fkey"
+            columns: ["topup_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_topups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wallet_topups: {
+        Row: {
+          actor_id: string
+          amount_cents: number
+          attempt_key: string
+          created_at: string
+          id: string
+          org_id: string
+          paid_at: string | null
+          partner_account_id: string
+          status: string
+          stripe_payment: string | null
+          stripe_session: string | null
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          amount_cents: number
+          attempt_key: string
+          created_at?: string
+          id?: string
+          org_id: string
+          paid_at?: string | null
+          partner_account_id: string
+          status?: string
+          stripe_payment?: string | null
+          stripe_session?: string | null
+          wallet_id: string
+        }
+        Update: {
+          actor_id?: string
+          amount_cents?: number
+          attempt_key?: string
+          created_at?: string
+          id?: string
+          org_id?: string
+          paid_at?: string | null
+          partner_account_id?: string
+          status?: string
+          stripe_payment?: string | null
+          stripe_session?: string | null
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_topups_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallet_topups_partner_account_id_fkey"
+            columns: ["partner_account_id"]
+            isOneToOne: false
+            referencedRelation: "partner_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallet_topups_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -960,6 +1459,127 @@ export type Database = {
       staff_org_ids: {
         Args: { _roles: Database["public"]["Enums"]["app_role"][] }
         Returns: string[]
+      }
+      tv_bundle_claim: { Args: { _id: string }; Returns: Json }
+      tv_bundle_save: {
+        Args: {
+          _id: string
+          _protocol: string
+          _result: Json
+          _slug: string
+          _status: string
+        }
+        Returns: undefined
+      }
+      tv_consult_finalize: {
+        Args: {
+          _actor: string
+          _id: string
+          _next: Database["public"]["Enums"]["consultation_status"]
+          _patch: Json
+          _result: Json
+        }
+        Returns: Json
+      }
+      tv_crm_sso_consume: {
+        Args: { _expires: string; _nonce: string }
+        Returns: boolean
+      }
+      tv_crm_sso_provision: {
+        Args: {
+          _crm_partner: string
+          _crm_user: string
+          _local_user: string
+          _name: string
+        }
+        Returns: Json
+      }
+      tv_retail_begin: {
+        Args: {
+          _attempt: string
+          _document: string
+          _email: string
+          _masked: string
+          _price: number
+          _slug: string
+          _user: string
+        }
+        Returns: Json
+      }
+      tv_retail_claim: { Args: { _id: string }; Returns: Json }
+      tv_retail_email_claim: { Args: { _id: string }; Returns: Json }
+      tv_retail_email_finish: {
+        Args: { _id: string; _status: string }
+        Returns: undefined
+      }
+      tv_retail_finish: {
+        Args: { _id: string; _report: Json }
+        Returns: undefined
+      }
+      tv_retail_link: {
+        Args: { _id: string; _session: string }
+        Returns: undefined
+      }
+      tv_retail_payment: {
+        Args: {
+          _action: string
+          _amount: number
+          _id: string
+          _payment: string
+          _session: string
+        }
+        Returns: undefined
+      }
+      tv_retail_reverse: {
+        Args: { _id: string; _payment: string }
+        Returns: undefined
+      }
+      tv_retail_save: {
+        Args: {
+          _id: string
+          _protocol: string
+          _result: Json
+          _slug: string
+          _status: string
+        }
+        Returns: undefined
+      }
+      tv_sales_channels_snapshot: { Args: { _org: string }; Returns: Json }
+      tv_sync_five_bases: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      tv_topup_begin: {
+        Args: {
+          _actor: string
+          _amount: number
+          _attempt: string
+          _org: string
+          _partner: string
+        }
+        Returns: Json
+      }
+      tv_topup_confirm: {
+        Args: {
+          _amount: number
+          _id: string
+          _org: string
+          _partner: string
+          _payment: string
+          _session: string
+        }
+        Returns: Json
+      }
+      tv_topup_expire: {
+        Args: { _id: string; _session: string }
+        Returns: Json
+      }
+      tv_topup_link: { Args: { _id: string; _session: string }; Returns: Json }
+      tv_topup_list: { Args: { _org: string; _partner: string }; Returns: Json }
+      tv_topup_load: { Args: { _id: string }; Returns: Json }
+      tv_topup_reverse: {
+        Args: { _event: string; _id: string; _kind: string; _payment: string }
+        Returns: Json
       }
       user_org_roles: {
         Args: Record<PropertyKey, never>
