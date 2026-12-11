@@ -2,19 +2,24 @@ import {createServerFn} from "@tanstack/react-start";
 import {z} from "zod";
 import {admin,requireActor} from "./actor.server";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {buildChannelView,DEFAULT_PRESENTATION,retailPrice} from "./catalog-presentation";
 const priceRow=z.object({catalog_id:z.string(),price_cents:z.number().int(),enabled:z.boolean()});
 export const getRetailCatalog=createServerFn({method:"GET"}).handler(async()=>{
  const db=await admin();
  const {data:org,error:orgErr}=await db.from("orgs").select("id").eq("slug","tvbancario").single();
  if(orgErr||!org)throw Error("Catálogo indisponível.");
  const [{data:products,error},{data:raw,error:priceError}]=await Promise.all([
-  db.from("provider_catalog").select("id,slug,nome,descricao,documentos,pede_autorizacao,cost_cents").in("provider",["partnerhub","tv-composite"]).eq("environment","test").eq("active",true).order("nome"),
+  db.from("provider_catalog").select("id,slug,nome,categoria,descricao,documentos,pede_autorizacao,cost_cents,active").in("provider",["partnerhub","tv-composite"]).eq("environment","test").eq("active",true).order("nome"),
   db.from("retail_product_prices" as never).select("catalog_id,price_cents,enabled").eq("org_id",org.id),
  ]);
  if(error||priceError)throw Error("Catálogo indisponível.");
  const prices=z.array(priceRow).parse(raw??[]);
+ const {loadPresentations}=await import("./catalog-presentation.server");
+ const pres=await loadPresentations(org.id);
+ const view=buildChannelView((products??[]).map(item=>({item,pres:pres.get(item.id)??DEFAULT_PRESENTATION})),"retail");
  const {retailEnabled}=await import("./retail-orders.server");
- return {sandbox:true,checkoutEnabled:retailEnabled(),products:(products??[]).map(({cost_cents,...p})=>{const price=prices.find(x=>x.catalog_id===p.id&&x.enabled&&x.price_cents>=cost_cents&&!p.pede_autorizacao&&p.documentos.includes("cpf"));return {...p,price_cents:price?.price_cents??null};})};
+ // Public output: presented copy and retail price only; never cost or internal configuration.
+ return {sandbox:true,checkoutEnabled:retailEnabled(),products:view.map(p=>({id:p.id,slug:p.slug,nome:p.nome,categoria:p.categoria,descricao:p.descricao,documentos:p.documentos,pede_autorizacao:p.pede_autorizacao,icon:p.icon,featured:p.featured,price_cents:retailPrice(p,prices)}))};
 });
 export const getRetailPrices=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const a=await requireActor(context.userId);if(a.role!=="admin")throw Error("Acesso restrito.");

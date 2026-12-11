@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, AlertTriangle, Gauge, ShieldCheck, FileSearch, Landmark, Wallet, Plus, Scale, ChartNoAxesCombined, Building2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertTriangle, Wallet, Plus, Star } from "lucide-react";
+import { ProductIcon } from "@/components/app/ProductIcon";
 import { createConsultation, type CreateResult } from "@/lib/consultas.functions";
 import { listCatalog } from "@/lib/catalogo.functions";
 import { getWallets } from "@/lib/carteira.functions";
@@ -25,22 +26,6 @@ export const Route = createFileRoute("/_authenticated/consultas/nova")({
   component: NovaConsulta,
 });
 
-function productIcon(name: string) {
-  const n = name.toLowerCase();
-  if (/bacen|scr/.test(n)) return Landmark;
-  if (/processo/.test(n)) return Scale;
-  if (/rating|score|diagnóstico/.test(n)) return Gauge;
-  if (/cadin/.test(n)) return Building2;
-  if (/boa vista/.test(n)) return ChartNoAxesCombined;
-  if (/spc|serasa|quod/.test(n)) return ShieldCheck;
-  return FileSearch;
-}
-const order = ["diagnóstico completo","diagnóstico nacional", "spc/serasa", "serasa", "boa vista", "cenprot", "rating", "processos judiciais", "cadin", "bacen", "dívidas multi", "quod"];
-function rank(name: string) {
-  const i = order.findIndex(x => name.toLowerCase().startsWith(x));
-  return i < 0 ? order.length : i;
-}
-
 function NovaConsulta() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -59,7 +44,8 @@ function NovaConsulta() {
   const [reconsulta, setReconsulta] = useState<string | null>(null);
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
   const sending = useRef(false);
-  const products = [...(catalog.data ?? [])].sort((a,b) => rank(a.nome)-rank(b.nome) || a.nome.localeCompare(b.nome,"pt-BR"));
+  // Order, copy and visibility come from the channel view on the server (no hard-coded rank).
+  const products = catalog.data ?? [];
   const product = products.find(p => p.slug === slug);
   const parsed = parseDocument(document);
   const wallet = wallets.data?.wallets.find(w => w.environment === "test" && w.partner_account_id === (me.role === "parceiro" ? me.partnerAccountId : null));
@@ -100,9 +86,9 @@ function NovaConsulta() {
         {me.role !== "operador" && <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5"><div className="flex items-center gap-4"><span className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold"><Wallet className="size-5" /></span><div><p className="text-sm text-muted-foreground">Seu saldo de teste</p><p className="text-2xl font-semibold">{wallets.isLoading ? "Carregando…" : saldo === null ? "Indisponível" : formatCents(saldo)}</p></div></div><Button asChild className="bg-gold text-gold-foreground hover:bg-gold/90"><Link to="/carteira"><Plus className="size-4" /> Carteira / créditos</Link></Button></div>}
         {!products.length ? <EmptyState title="Catálogo vazio" description="Aguardando sincronização dos produtos do fornecedor." action={me.role==="admin"?<Button asChild><Link to="/catalogo">Sincronizar catálogo</Link></Button>:undefined}/> :
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {products.map(p => { const Icon = productIcon(p.nome); const available=p.active&&p.sale_price_cents!=null; return (
+            {products.map(p => { const available=p.active&&p.sale_price_cents!=null; return (
               <article key={p.id} className="flex min-h-52 flex-col rounded-2xl border bg-card p-5 transition-colors hover:border-gold/60">
-                <div className="flex items-start justify-between gap-2"><span className="rounded-xl border border-gold/30 bg-gold/10 p-2.5 text-gold"><Icon className="size-5" /></span><span className={available?"rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-xs text-success":"rounded-full border px-2 py-0.5 text-xs text-muted-foreground"}>{available?"Disponível":p.active?"Sem preço":"Indisponível"}</span></div>
+                <div className="flex items-start justify-between gap-2"><span className="flex items-center gap-2"><span className="rounded-xl border border-gold/30 bg-gold/10 p-2.5 text-gold"><ProductIcon icon={p.icon} name={p.nome} className="size-5" /></span>{p.featured&&<span className="inline-flex items-center gap-1 rounded-full border border-gold/40 px-2 py-0.5 text-xs text-gold"><Star className="size-3"/>Destaque</span>}</span><span className={available?"rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-xs text-success":"rounded-full border px-2 py-0.5 text-xs text-muted-foreground"}>{available?"Disponível":p.active?"Sem preço":"Indisponível"}</span></div>
                 <h2 className="mt-4 font-sans text-lg font-semibold">{p.nome}</h2><p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">{p.descricao || p.documentos.join(" / ").toUpperCase()}</p>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2"><span className="text-xl font-bold text-gold">{p.sale_price_cents==null?"—":formatCents(p.sale_price_cents)}</span><Button className="bg-gold text-gold-foreground hover:bg-gold/90" disabled={!available} onClick={()=>choose(p.slug)}>Consultar <ArrowRight className="size-4"/></Button></div>
               </article>);
@@ -110,7 +96,7 @@ function NovaConsulta() {
           </div>}
       </> : <>
         <Button variant="ghost" className="-ml-3 text-muted-foreground" disabled={m.isPending} onClick={()=>choose("")}><ArrowLeft className="size-4"/>Central de Consultas</Button>
-        <div className="flex items-start gap-4"><div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold">{(() => { const Icon=productIcon(product.nome); return <Icon className="size-7"/>; })()}</div><div><h1 className="font-sans text-3xl font-semibold">{product.nome}</h1><p className="mt-2 max-w-3xl text-muted-foreground">{product.descricao}</p></div></div>
+        <div className="flex items-start gap-4"><div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold"><ProductIcon icon={product.icon} name={product.nome} className="size-7"/></div><div><h1 className="font-sans text-3xl font-semibold">{product.nome}</h1><p className="mt-2 max-w-3xl text-muted-foreground">{product.descricao}</p></div></div>
         <div className="rounded-2xl border bg-card p-5 sm:p-8">
           <fieldset disabled={m.isPending} className="space-y-5">
             <DocumentInput value={document} onChange={v=>{setDocument(v);setIdemKey(crypto.randomUUID());}} label={product.documentos.length===1?product.documentos[0]!.toUpperCase():"CPF ou CNPJ"}/>

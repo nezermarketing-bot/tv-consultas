@@ -93,6 +93,82 @@ export type Database = {
           },
         ]
       }
+      catalog_presentations: {
+        Row: {
+          archived_at: string | null
+          catalog_id: string
+          category: string | null
+          created_at: string
+          deleted_at: string | null
+          description: string | null
+          display_name: string | null
+          featured: boolean
+          icon: string | null
+          org_id: string
+          sales_enabled: boolean
+          sort_order: number | null
+          updated_at: string
+          updated_by: string | null
+          visible_internal: boolean
+          visible_partner: boolean
+          visible_retail: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          catalog_id: string
+          category?: string | null
+          created_at?: string
+          deleted_at?: string | null
+          description?: string | null
+          display_name?: string | null
+          featured?: boolean
+          icon?: string | null
+          org_id: string
+          sales_enabled?: boolean
+          sort_order?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          visible_internal?: boolean
+          visible_partner?: boolean
+          visible_retail?: boolean
+        }
+        Update: {
+          archived_at?: string | null
+          catalog_id?: string
+          category?: string | null
+          created_at?: string
+          deleted_at?: string | null
+          description?: string | null
+          display_name?: string | null
+          featured?: boolean
+          icon?: string | null
+          org_id?: string
+          sales_enabled?: boolean
+          sort_order?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          visible_internal?: boolean
+          visible_partner?: boolean
+          visible_retail?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_presentations_catalog_id_fkey"
+            columns: ["catalog_id"]
+            isOneToOne: false
+            referencedRelation: "provider_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_presentations_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       consultation_requests: {
         Row: {
           authorization_id: string | null
@@ -1470,6 +1546,24 @@ export type Database = {
           _status: string
         }
         Returns: undefined
+      }
+      tv_catalog_is_admin: {
+        Args: { _actor: string; _org: string }
+        Returns: boolean
+      }
+      tv_catalog_presentation_apply: {
+        Args: {
+          _action: string
+          _actor: string
+          _catalog: string
+          _org: string
+          _patch: Json
+        }
+        Returns: Json
+      }
+      tv_catalog_reorder: {
+        Args: { _actor: string; _ids: string[]; _org: string }
+        Returns: number
       }
       tv_consult_finalize: {
         Args: {

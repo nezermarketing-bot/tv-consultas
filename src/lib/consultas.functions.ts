@@ -94,6 +94,9 @@ export const createConsultation = createServerFn({ method: "POST" })
     if (!prod || !prod.active) return { kind: "error", message: "Produto indisponível. Sincronize o catálogo." };
     if (!prod.documentos.includes(cust.document_type)) return { kind: "error", message: "Produto não aceita este tipo de documento." };
     if (prod.pede_autorizacao && !data.autorizacaoConfirmada) return { kind: "error", message: "Este produto exige confirmação de autorização do titular." };
+    // Commercial layer: hidden in this channel, disabled, archived or deleted blocks new requests (slug/API bypass included).
+    const { isOrderable } = await import("./catalog-presentation.server");
+    if (!(await isOrderable(actor.orgId, prod.id, prod.active, cust.partner_account_id ? "partner" : "internal"))) return { kind: "error", message: "Produto indisponível neste canal." };
 
     const { data: prices } = await db.from("product_prices").select("partner_account_id, sale_price_cents").eq("org_id", actor.orgId).eq("catalog_id", prod.id);
     const price = (prices ?? []).find((p) => p.partner_account_id !== null && p.partner_account_id === cust.partner_account_id) ?? (prices ?? []).find((p) => p.partner_account_id === null);
@@ -132,6 +135,7 @@ export const createConsultation = createServerFn({ method: "POST" })
     }).select("id").single();
     if (insErr || !req) {
       if (insErr?.code === "23505") return { kind: "error", message: "Solicitação duplicada." };
+      if (insErr?.message?.includes("produto indisponível neste canal")) return { kind: "error", message: "Produto indisponível neste canal." };
       throw new Error("Falha ao registrar a solicitação.");
     }
     await audit(actor, "consulta.criada", "consultation_request", req.id, { produto: prod.slug, finalidade: data.finalidade, ambiente: env, reconsulta: Boolean(prior), consulta_direta: Boolean(doc), autorizacao_teste_confirmada: data.autorizacaoConfirmada });

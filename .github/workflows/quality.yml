@@ -59,8 +59,12 @@ jobs:
       - name: Validar migrations e invariantes financeiras em PostgreSQL descartável
         run: |
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-test-bootstrap.sql
-          for migration in drizzle/migrations/000*.sql; do
-            psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f "$migration"
+          listed=$(grep -v '^#' scripts/migration-order.txt | sort)
+          actual=$(cd drizzle/migrations && ls *.sql | sort)
+          if [ "$listed" != "$actual" ]; then echo "scripts/migration-order.txt diverge de drizzle/migrations"; diff <(echo "$listed") <(echo "$actual"); exit 1; fi
+          for migration in $(grep -v '^#' scripts/migration-order.txt); do
+            psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f "drizzle/migrations/$migration"
           done
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-integrity-test.sql
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-sales-channels-test.sql
+          psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-catalog-presentation-test.sql

@@ -12,9 +12,22 @@ async function verifiedEmail(userId:string){
 export const createRetailOrder=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>z.object({slug:z.string().regex(/^[a-z0-9-]{1,64}$/),document:z.string().max(20),price:z.number().int().min(100).max(10000000),attempt:z.string().uuid(),confirm:z.literal(true)}).strict().parse(d)).handler(async({data,context})=>{
  const email=await verifiedEmail(context.userId),doc=parseDocument(data.document,{allowAlphanumericCnpj:false});
  if(!doc||doc.type!=="cpf"||!isSandboxFixture(doc.canonical))throw Error("Use somente um CPF fictício de teste.");
+ await assertRetailOrderable(context.userId,data.attempt,data.slug);
  const {openRetailOrder}=await import("./retail-orders.server");
  return openRetailOrder(context.userId,email,{slug:data.slug,document:doc.canonical,masked:doc.masked,price:data.price,attempt:data.attempt});
 });
+/** Blocks new retail orders for products hidden/disabled/archived/deleted in retail; retries of an existing attempt stay idempotent. */
+async function assertRetailOrderable(userId:string,attempt:string,slug:string){
+ const db=await admin();
+ const {data:existing,error:exErr}=await db.from("retail_orders" as never).select("id").eq("user_id",userId).eq("attempt",attempt).maybeSingle();
+ if(exErr)throw Error("Não foi possível verificar o pedido.");
+ if(existing)return;
+ const {data:org}=await db.from("orgs").select("id").eq("slug","tvbancario").single();
+ const {data:p}=await db.from("provider_catalog").select("id,active").in("provider",["partnerhub","tv-composite"]).eq("environment","test").eq("slug",slug).maybeSingle();
+ if(!org||!p)throw Error("Produto indisponível.");
+ const {isOrderable}=await import("./catalog-presentation.server");
+ if(!(await isOrderable(org.id,p.id,p.active,"retail")))throw Error("Produto indisponível.");
+}
 const schema=z.object({id:z.string().uuid()}).strict();
 export const getRetailOrder=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>schema.parse(d)).handler(async({data,context})=>{
  const email=await verifiedEmail(context.userId);

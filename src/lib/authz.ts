@@ -4,6 +4,7 @@ export interface Actor { userId: string; orgId: string; role: Role; partnerAccou
 
 export const canCreateConsultation = (a: Actor) => a.role === "admin" || a.role === "operador" || a.role === "parceiro";
 export const canManage = (a: Actor) => a.role === "admin";
+export const canManageCatalog = (a: Actor) => a.role === "admin";
 export const canSeeProviderCost = (a: Actor) => a.role === "admin";
 export const canFinance = (a: Actor) => a.role === "admin" || a.role === "financeiro";
 export const canReconcile = canFinance;

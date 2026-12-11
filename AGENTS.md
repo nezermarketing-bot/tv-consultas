@@ -35,3 +35,7 @@ use the editor.
 - Wallet money moves only via `wallet_reserve`/`wallet_close`/`wallet_credit_test` RPCs (service_role). Why: row locks and once-only ledger entries.
 - Production stays blocked (DB CHECK + `resolveApiKey`) until a formal go-live. Why: owner requirement.
 - Pure logic (documents, state machine, engine, authz) stays framework-free and covered in `src/test/`.
+- Commercial catalog (name, copy, icon allowlist, featured, per-channel visibility, sales switch, archive, permanent tombstone, order) lives only in `catalog_presentations`; never edit `provider_catalog.nome`/slug or `product_name`. Why: D6/rating reports and history use canonical names; sync must not overwrite or resurrect.
+- Channel rules are in `src/lib/catalog-presentation.ts` (pure, shared by `listCatalog`, retail and the admin preview) and mirrored by DB trigger `tv_catalog_order_guard` on INSERT of `consultation_requests`/`retail_orders`. Why: one source for UI order/preview; DB blocks slug/API bypass without touching in-flight work.
+- `listCatalog` is the channel view (no costs); admin management uses `listCatalogAdmin`. Catalog writes go only via `tv_catalog_presentation_apply`/`tv_catalog_reorder` RPCs (admin check, lock, audit).
+- CI applies migrations in `scripts/migration-order.txt` order; add every new migration file there. Why: the platform tool numbers from its journal, so prefixes do not reflect application order.

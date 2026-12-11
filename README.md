@@ -55,3 +55,9 @@ Contrato previsto: autenticação servidor-a-servidor (token por escopo), webhoo
 
 ## Pendente
 Testes de RLS com usuários reais no banco, solicitação do titular (LGPD), integração CRM, recargas reais, produção, publicação/DNS.
+
+## Gestão comercial do catálogo
+- Admin → Catálogo: busca/filtros, edição de nome comercial/descrição/categoria/ícone/destaque, visibilidade por canal (interno, parceiro, varejo), desativar/reativar (bloqueia novos pedidos em todos os canais), arquivar/restaurar (reversível) e exclusão comercial permanente (digitar EXCLUIR; não apaga dados técnicos, preços, histórico ou D6 e não volta com a sincronização). Ordem por arrastar/soltar ou botões subir/descer, salva de forma transacional; prévia fiel por canal.
+- Sem personalização, o catálogo segue a prioridade padrão (D6, diagnósticos, SPC/Serasa…), desempate por nome e id.
+- Bloqueio no banco (`tv_catalog_order_guard`) só para novas consultas/pedidos; retentativas idempotentes e processamentos em andamento seguem normalmente.
+- Teste de banco: `scripts/db-catalog-presentation-test.sql` (rodado no CI junto das migrations na ordem de `scripts/migration-order.txt`).

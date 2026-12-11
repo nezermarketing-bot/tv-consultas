@@ -12,6 +12,7 @@ import {supabase} from "@/integrations/supabase/client";
 import {getRetailCatalog} from "@/lib/retail-catalog.functions";
 import {createRetailOrder,getRetailOrder,updateRetailOrder,listMyRetailOrders,resumeMyRetailCheckout} from "@/lib/retail-orders.functions";
 import {D6_SLUG,D6_MEMBERS} from "@/lib/five-bases";
+import {ProductIcon} from "@/components/app/ProductIcon";
 import {formatCents} from "@/lib/format";
 import {parseDocument,formatDocumentInput} from "@/lib/documents";
 import {SANDBOX_FIXTURES,isSandboxFixture} from "@/lib/sandbox-fixtures";
@@ -36,7 +37,7 @@ function Index(){
   const id=new URLSearchParams(window.location.search).get("pedido");if(id&&/^[0-9a-f-]{36}$/i.test(id))setOrderId(id);
   return()=>{live=false;sub.subscription.unsubscribe();};
  },[]);
- const products=[...(catalog.data?.products??[])].sort((a,b)=>a.slug===D6_SLUG?-1:b.slug===D6_SLUG?1:a.nome.localeCompare(b.nome,"pt-BR"));
+ const products=catalog.data?.products??[]; // order and visibility come from the retail channel view
  const product=products.find(p=>p.slug===slug),parsed=parseDocument(document);
  const ready=Boolean(identity&&catalog.data?.checkoutEnabled&&product?.price_cents!=null&&parsed&&isSandboxFixture(parsed.canonical)&&consent);
  const history=useQuery({queryKey:["retail-history",identity?.id],queryFn:()=>historyFn(),enabled:!!identity});
@@ -70,7 +71,7 @@ function Index(){
    </section>
    <section className="grid gap-4 border-y border-border py-6 sm:grid-cols-3">{[{I:ShieldCheck,t:"Acesso do titular",d:"Verificação do e-mail e acesso privado ao pedido."},{I:LockKeyhole,t:"Checkout protegido",d:"PIX de teste, confirmação independente do navegador."},{I:FileDown,t:"Relatório executivo",d:"Resultado em tela e PDF com identidade institucional."}].map(({I,t,d})=><div key={t} className="flex gap-3 p-3"><I className="size-6 shrink-0 text-gold"/><div><p className="font-semibold">{t}</p><p className="mt-1 text-sm text-muted-foreground">{d}</p></div></div>)}</section>
    <section id="produtos" className="scroll-mt-8 py-16"><p className="text-xs uppercase tracking-[.2em] text-gold">Escolha sua consulta</p><h2 className="mt-3 font-serif text-4xl">Diagnósticos disponíveis</h2><p className="mt-3 text-muted-foreground">Selecione o serviço. A tabela de cliente final é independente da tabela dos parceiros.</p>
-    {catalog.isLoading?<p className="mt-6" role="status">Carregando catálogo…</p>:catalog.error?<Button className="mt-6" variant="outline" onClick={()=>catalog.refetch()}>Tentar carregar catálogo</Button>:<div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{products.map(p=><article key={p.id} className={"flex flex-col rounded-2xl border p-6 "+(p.slug===D6_SLUG?"border-gold/60 bg-gradient-to-br from-gold/10 to-card":"bg-card border-border")}><Layers className="mb-5 size-6 text-gold"/><h3 className="font-serif text-2xl">{p.nome}</h3><p className="mt-3 flex-1 text-sm leading-relaxed text-muted-foreground">{p.descricao}</p><div className="mt-6 flex flex-wrap items-center justify-between gap-3"><span className="font-semibold text-gold">{p.price_cents==null?"Em breve":formatCents(p.price_cents)}</span><Button disabled={p.price_cents==null||locked} variant={p.slug===D6_SLUG?"default":"outline"} onClick={()=>choose(p.slug)}>Selecionar <ArrowRight className="size-4"/></Button></div></article>)}</div>}
+    {catalog.isLoading?<p className="mt-6" role="status">Carregando catálogo…</p>:catalog.error?<Button className="mt-6" variant="outline" onClick={()=>catalog.refetch()}>Tentar carregar catálogo</Button>:<div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{products.map(p=><article key={p.id} className={"flex flex-col rounded-2xl border p-6 "+(p.featured||p.slug===D6_SLUG?"border-gold/60 bg-gradient-to-br from-gold/10 to-card":"bg-card border-border")}>{p.icon?<ProductIcon icon={p.icon} name={p.nome} className="mb-5 size-6 text-gold"/>:<Layers className="mb-5 size-6 text-gold"/>}<h3 className="font-serif text-2xl">{p.nome}</h3><p className="mt-3 flex-1 text-sm leading-relaxed text-muted-foreground">{p.descricao}</p><div className="mt-6 flex flex-wrap items-center justify-between gap-3"><span className="font-semibold text-gold">{p.price_cents==null?"Em breve":formatCents(p.price_cents)}</span><Button disabled={p.price_cents==null||locked} variant={p.featured||p.slug===D6_SLUG?"default":"outline"} onClick={()=>choose(p.slug)}>Selecionar <ArrowRight className="size-4"/></Button></div></article>)}</div>}
    </section>
    <section id="compra" className="scroll-mt-8 pb-14">
     {product&&<div className="mx-auto max-w-3xl rounded-3xl border border-gold/30 bg-card p-6 sm:p-10"><p className="text-xs uppercase tracking-[.2em] text-gold">Seu pedido</p><h2 className="mt-3 font-serif text-3xl">{product.nome}</h2><p className="mt-2 text-xl text-gold">{formatCents(product.price_cents)}</p>
