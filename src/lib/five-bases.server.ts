@@ -20,13 +20,13 @@ function valid(c:ProviderConsultation,r:Request,slug:string,protocol?:string|nul
  return c.teste===true&&(!protocol||c.id===protocol)&&(!c.produto||c.produto.slug===slug)&&(!c.finalidade||c.finalidade===r.finalidade)&&(!c.documentoMascarado||maskedCompatible(c.documentoMascarado,r.document_masked));
 }
 async function save(id:string,slug:string,status:string,protocol:string|null,result:ProviderConsultation|null){await rpc("tv_bundle_save",{_id:id,_slug:slug,_status:status,_protocol:protocol,_result:result});}
-export function consolidateBundle(id:string,rows:readonly Component[],slug=BUNDLE_SLUG):ProviderConsultation{
+export function consolidateBundle(id:string,rows:readonly Component[],slug=BUNDLE_SLUG,expectedTest=true):ProviderConsultation{
  if(!bundleProgress(rows,slug).ready)throw Error("Cinco resultados completos são necessários.");
  const data=membersFor(slug).map(b=>({name:b.name,value:rows.find(x=>x.slug===b.slug)!.result as ProviderConsultation}));
- if(data.some(x=>!x.value||!x.value.teste))throw Error("Resultado ausente.");
+ if(data.some(x=>!x.value||x.value.teste!==expectedTest))throw Error("Resultado ausente.");
  const allClear=data.every(x=>x.value.situacao==="nada_consta");
  const titulares=[...new Set(data.map(x=>x.value.relatorio?.titular).filter((x):x is string=>Boolean(x)))];
- return {id:"bundle-"+id,produto:{slug,nome:slug===D6_SLUG?D6_NAME:BUNDLE_NAME},tipoDocumento:null,documentoMascarado:null,situacao:allClear?"nada_consta":"concluida",precoCentavos:null,criadoEm:null,concluidoEm:null,finalidade:null,mensagem:null,teste:true,temPdf:false,
+ return {id:"bundle-"+id,produto:{slug,nome:slug===D6_SLUG?D6_NAME:BUNDLE_NAME},tipoDocumento:null,documentoMascarado:null,situacao:allClear?"nada_consta":"concluida",precoCentavos:null,criadoEm:null,concluidoEm:null,finalidade:null,mensagem:null,teste:expectedTest,temPdf:false,
  relatorio:{titular:titulares.length===1?titulares[0]!:null,veredito:{tom:"neutro",titulo:allClear?"Nada consta nas cinco consultas":slug===D6_SLUG?"Seis bases cobertas em cinco consultas":"Cinco bases consultadas",texto:slug===D6_SLUG?"SPC e Serasa são consultados conjuntamente; resultados não separados quando a fonte não discrimina. Valores e ocorrências não foram somados entre bases.":"Resultados apresentados separadamente. SPC/Serasa pode repetir registros da Serasa; valores e ocorrências não foram somados entre bases."},score:null,
  indicadores:data.flatMap(x=>[{rotulo:x.name,valor:x.value.situacao==="nada_consta"?"Nada consta":x.value.relatorio?.veredito?.titulo??"Consulta concluída"},...(x.value.relatorio?.indicadores??[]).map(i=>({...i,rotulo:x.name+" — "+i.rotulo}))]),
  tabelas:data.flatMap(x=>(x.value.relatorio?.tabelas??[]).map(t=>({...t,titulo:x.name+" — "+t.titulo})))},
