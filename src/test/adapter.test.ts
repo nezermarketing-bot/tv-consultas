@@ -58,3 +58,24 @@ describe("adapter", () => {
     expect(isPdfMagic(new TextEncoder().encode("%PDF-1.7"))).toBe(true);
   });
 });
+
+describe("documented Partner Hub response contract", () => {
+  const input = { produto: "quod", documento: "39053344705", finalidade: "analise_credito" as const, permitirRepetida: false };
+  it("accepts URL-only 202 as a test protocol and never follows provider URL", async () => {
+    const f = vi.fn(async () => ok({ id: 1234, situacao: "processando", consulta: "https://untrusted.example/api/v1/consultas/1234" }, 202));
+    const a = createPartnerHubAdapter("phk_teste_k", { fetch: f as never });
+    expect(await a.submit(input)).toMatchObject({ok:true,data:{id:"1234",situacao:"processando",teste:true}});
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("preserves formatted currency totals and report rows", async () => {
+    const f = vi.fn(async () => ok({id:1234,situacao:"concluida",teste:true,relatorio:{tabelas:[{titulo:"Pendências",colunas:["Credor","Valor"],linhas:[["EXEMPLO","R$ 1.338,27"]],total:"R$ 2.676,55"}]}},201));
+    const r = await createPartnerHubAdapter("phk_teste_k", {fetch:f as never}).submit(input);
+    expect(r.ok && r.data.relatorio?.tabelas).toEqual([{titulo:"Pendências",colunas:["Credor","Valor"],linhas:[["EXEMPLO","R$ 1.338,27"]],total:"R$ 2.676,55"}]);
+  });
+  it("rejects explicit live results and invalid protocol in sandbox", async () => {
+    for(const body of [{id:"1234",situacao:"concluida",teste:false},{id:"../saldo",situacao:"concluida",teste:true}]){
+      const f=vi.fn(async()=>ok(body,201));
+      expect(await createPartnerHubAdapter("phk_teste_k",{fetch:f as never}).submit(input)).toMatchObject({ok:false,status:201});
+    }
+  });
+});
