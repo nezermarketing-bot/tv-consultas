@@ -79,3 +79,13 @@ describe("documented Partner Hub response contract", () => {
     }
   });
 });
+
+it("rejects mismatched response identity before returning a billable result", async () => {
+  const input={produto:"quod",documento:"39053344705",finalidade:"analise_credito" as const,permitirRepetida:false};
+  for(const mismatch of [{produto:{slug:"rating",nome:"Rating"}},{documentoMascarado:"***.111.111-**"},{finalidade:"cobranca"}]){
+    const f=vi.fn(async()=>ok({id:"1234",situacao:"concluida",teste:true,...mismatch},201));
+    expect(await createPartnerHubAdapter("phk_teste_k",{fetch:f as never}).submit(input)).toMatchObject({ok:false,status:201});
+  }
+  const f=vi.fn(async()=>ok({id:"other",situacao:"concluida",teste:true}));
+  expect(await createPartnerHubAdapter("phk_teste_k",{fetch:f as never}).getConsultation("1234")).toMatchObject({ok:false,status:200});
+});
