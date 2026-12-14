@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getIntegrationStatus, checkProductionSupplier } from "@/lib/admin.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RealSupplierPilot } from "@/components/app/RealSupplierPilot";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState, PageHeader } from "@/components/app/States";
 
@@ -51,6 +52,7 @@ function Integracoes() {
           <p className="text-muted-foreground">Validação somente de leitura. A venda real continua bloqueada.</p>
         </div>}
       </CardContent></Card>}
+      {d.canRunProductionPreflight && <RealSupplierPilot quote={preflight.data?.ok?preflight.data:null}/>}
     </>
   );
 }
