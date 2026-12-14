@@ -173,8 +173,21 @@ export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}):
     listProducts: () => json(buildUrl("/produtos"), { method: "GET" }, (j) => productsSchema.parse(j).produtos.map<ProviderProduct>((p) => ({ ...p, categoria: p.categoria ?? null, descricao: p.descricao ?? null })), 2),
     getBalance: () => json(buildUrl("/saldo"), { method: "GET" }, (j) => z.object({ saldoCentavos: z.number().int() }).parse(j), 2),
     // POST: zero retries automáticos (API sem idempotency key).
-    submit: (input: SubmitInput) => json(buildUrl("/consultas"), { method: "POST", body: JSON.stringify(input) }, (j, status) => toConsultation(j, expectedTest, status), 0),
-    getConsultation: (id: string) => json(buildUrl({ consulta: id }), { method: "GET" }, (j) => toConsultation(j, expectedTest), 2),
+    submit: (input: SubmitInput) => json(buildUrl("/consultas"), { method: "POST", body: JSON.stringify(input) }, (j, status) => {
+      const c = toConsultation(j, expectedTest, status);
+      const document = input.documento.replace(/[^0-9]/g, "");
+      const mask = c.documentoMascarado?.replace(/[.\-/\s]/g, "");
+      if ((c.produto && c.produto.slug !== input.produto) ||
+          (c.finalidade && c.finalidade !== input.finalidade) ||
+          (mask && (mask.length !== document.length || [...mask].some((digit, i) => digit !== "*" && digit !== document[i]))))
+        throw new Error("Retorno incompatível com a solicitação");
+      return c;
+    }, 0),
+    getConsultation: (id: string) => json(buildUrl({ consulta: id }), { method: "GET" }, (j) => {
+      const c = toConsultation(j, expectedTest);
+      if (c.id !== id) throw new Error("Protocolo divergente");
+      return c;
+    }, 2),
     listConsultations: (page: number) => json(buildUrl({ pagina: page }), { method: "GET" }, (j) => {
       const p = z.object({ consultas: z.array(z.unknown()), total: z.number(), pagina: z.number(), porPagina: z.number() }).parse(j);
       return { ...p, consultas: p.consultas.map(j => toConsultation(j && typeof j === "object" && !("teste" in j) ? { ...j, teste: expectedTest } : j, expectedTest)) };
