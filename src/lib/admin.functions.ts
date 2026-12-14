@@ -87,7 +87,7 @@ export const getIntegrationStatus = createServerFn({ method: "GET" })
     const actor = await requireActor(context.userId);
     requireRole(actor, canManage(actor) || canFinance(actor));
     const settings = await getSettings(actor.orgId);
-    return { baseUrl: PARTNER_HUB_BASE, keys: keyStatus(), environment: settings.active_environment, productionEnabled: settings.production_enabled, retentionDays: settings.retention_days };
+    return { baseUrl: PARTNER_HUB_BASE, keys: keyStatus(), canRunProductionPreflight: canManage(actor), environment: settings.active_environment, productionEnabled: settings.production_enabled, retentionDays: settings.retention_days };
   });
 
 export const updateRetention = createServerFn({ method: "POST" })
@@ -133,4 +133,19 @@ export const listAudit = createServerFn({ method: "GET" })
     const per = 50;
     const { data: rows, count } = await db.from("audit_events").select("id, actor_id, action, entity_type, entity_id, metadata, created_at", { count: "exact" }).eq("org_id", actor.orgId).order("created_at", { ascending: false }).range((data.page - 1) * per, data.page * per - 1);
     return { rows: rows ?? [], total: count ?? 0, page: data.page, perPage: per };
+  });
+
+/** Live supplier read only; admin of the designated organization. Never activates real purchases. */
+export const checkProductionSupplier = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .handler(async ({context})=>{
+    const actor=await requireActor(context.userId);
+    requireRole(actor,canManage(actor));
+    const db=await admin();
+    const {data:org,error}=await db.from("orgs").select("slug").eq("id",actor.orgId).single();
+    if(error||org?.slug!=="tvbancario")throw Error("Integração não autorizada.");
+    const {readProductionPreflight}=await import("./partnerhub-preflight.server");
+    const result=await readProductionPreflight();
+    await audit(actor,"fornecedor.preflight","integration_settings",null,{ok:result.ok,environment:"production",read_only:true});
+    return result;
   });

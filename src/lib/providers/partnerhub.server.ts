@@ -50,19 +50,25 @@ const consultaSchema = z.object({
     veredito: z.object({ tom: tone, titulo: z.string(), texto: z.string() }).nullish(),
     score: z.unknown().optional(),
     indicadores: z.array(z.object({ rotulo: z.string(), valor: z.union([z.string(), z.number()]).transform(String), tom: tone.optional() })).catch([]).default([]),
-    tabelas: z.array(z.object({ titulo: z.string(), colunas: z.array(z.string()), linhas: z.array(z.array(z.unknown())), total: z.number().optional() })).catch([]).default([]),
+    tabelas: z.array(z.object({ titulo: z.string(), colunas: z.array(z.string()), linhas: z.array(z.array(z.unknown())), total: z.union([z.string(), z.number()]).optional() })).catch([]).default([]),
   }).nullish(),
   diagnostico: z.unknown().optional(),
   pdf: z.string().nullish(),
   teste: z.boolean().default(false),
 });
 
-function toConsultation(raw: unknown): ProviderConsultation {
-  // 202 pode vir como {id, situacao, consulta}
-  const obj = raw && typeof raw === "object" && "consulta" in raw && (raw as Record<string, unknown>)["consulta"]
-    ? { ...((raw as Record<string, unknown>)["consulta"] as object), id: (raw as Record<string, unknown>)["id"], situacao: (raw as Record<string, unknown>)["situacao"] }
+function toConsultation(raw: unknown, expectedTest: boolean, httpStatus?: number): ProviderConsultation {
+  // 202 documented form: {id, situacao:"processando", consulta: URL}.
+  // The URL is never fetched; the polling endpoint is rebuilt from the protocol.
+  const envelope = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+  const nested = envelope?.["consulta"];
+  const body = nested && typeof nested === "object" && !Array.isArray(nested)
+    ? { ...(nested as Record<string, unknown>), id: envelope?.["id"], situacao: envelope?.["situacao"], ...(envelope?.["teste"] !== undefined ? {teste:envelope["teste"]} : {}) }
     : raw;
-  const c = consultaSchema.parse(obj);
+  const c = consultaSchema.parse(httpStatus === 202 && body && typeof body === "object" && !("teste" in body)
+    ? { ...body, teste: expectedTest } : body);
+  if (!ID_RE.test(c.id) || c.teste !== expectedTest || (httpStatus === 202 && c.situacao !== "processando") || (httpStatus === 201 && c.situacao === "processando"))
+    throw new Error("Protocolo, ambiente ou estado divergente");
   // "dados" (retorno bruto) é descartado deliberadamente (minimização).
   return {
     id: c.id,
@@ -103,6 +109,7 @@ export interface AdapterDeps {
 }
 
 export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}): ProviderAdapter {
+  const expectedTest = apiKey.startsWith("phk_teste_");
   const doFetch = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? PARTNER_HUB_TIMEOUT_MS;
@@ -136,7 +143,7 @@ export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}):
     return `Erro do fornecedor (HTTP ${res.status})`;
   }
 
-  async function json<T>(url: string, init: RequestInit, parse: (j: unknown) => T, retries: number): Promise<ProviderCall<T>> {
+  async function json<T>(url: string, init: RequestInit, parse: (j: unknown, status: number) => T, retries: number): Promise<ProviderCall<T>> {
     let attempt = 0;
     for (;;) {
       const r = await raw(url, { ...init, accept: "application/json" });
@@ -151,7 +158,7 @@ export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}):
       if (!r.res) return { ok: false, status: null, error: r.network === "timeout" ? "Tempo esgotado ao falar com o fornecedor" : r.network === "redirect" ? "Redirecionamento bloqueado" : "Falha de rede", retryAfter: null, ...(r.network ? { network: r.network } : {}) };
       if (r.res.status >= 200 && r.res.status < 300) {
         try {
-          return { ok: true, status: r.res.status, data: parse(await r.res.json()), retryAfter };
+          return { ok: true, status: r.res.status, data: parse(await r.res.json(), r.res.status), retryAfter };
         } catch {
           return { ok: false, status: r.res.status, error: "Resposta do fornecedor em formato inesperado", retryAfter };
         }
@@ -166,11 +173,24 @@ export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}):
     listProducts: () => json(buildUrl("/produtos"), { method: "GET" }, (j) => productsSchema.parse(j).produtos.map<ProviderProduct>((p) => ({ ...p, categoria: p.categoria ?? null, descricao: p.descricao ?? null })), 2),
     getBalance: () => json(buildUrl("/saldo"), { method: "GET" }, (j) => z.object({ saldoCentavos: z.number().int() }).parse(j), 2),
     // POST: zero retries automáticos (API sem idempotency key).
-    submit: (input: SubmitInput) => json(buildUrl("/consultas"), { method: "POST", body: JSON.stringify(input) }, toConsultation, 0),
-    getConsultation: (id: string) => json(buildUrl({ consulta: id }), { method: "GET" }, toConsultation, 2),
+    submit: (input: SubmitInput) => json(buildUrl("/consultas"), { method: "POST", body: JSON.stringify(input) }, (j, status) => {
+      const c = toConsultation(j, expectedTest, status);
+      const document = input.documento.replace(/[^0-9]/g, "");
+      const mask = c.documentoMascarado?.replace(/[.\-/\s]/g, "");
+      if ((c.produto && c.produto.slug !== input.produto) ||
+          (c.finalidade && c.finalidade !== input.finalidade) ||
+          (mask && (mask.length !== document.length || [...mask].some((digit, i) => digit !== "*" && digit !== document[i]))))
+        throw new Error("Retorno incompatível com a solicitação");
+      return c;
+    }, 0),
+    getConsultation: (id: string) => json(buildUrl({ consulta: id }), { method: "GET" }, (j) => {
+      const c = toConsultation(j, expectedTest);
+      if (c.id !== id) throw new Error("Protocolo divergente");
+      return c;
+    }, 2),
     listConsultations: (page: number) => json(buildUrl({ pagina: page }), { method: "GET" }, (j) => {
       const p = z.object({ consultas: z.array(z.unknown()), total: z.number(), pagina: z.number(), porPagina: z.number() }).parse(j);
-      return { ...p, consultas: p.consultas.map(toConsultation) };
+      return { ...p, consultas: p.consultas.map(j => toConsultation(j && typeof j === "object" && !("teste" in j) ? { ...j, teste: expectedTest } : j, expectedTest)) };
     }, 2),
     async getPdf(id: string): Promise<ProviderCall<Uint8Array>> {
       let attempt = 0;
