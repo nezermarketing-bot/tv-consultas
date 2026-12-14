@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, AlertTriangle, Wallet, Plus, Star } from "lucide-react";
+import { PartnerDirectCheckout } from "@/components/app/PartnerDirectCheckout";
 import { ProductIcon } from "@/components/app/ProductIcon";
 import { createConsultation, type CreateResult } from "@/lib/consultas.functions";
 import { listCatalog } from "@/lib/catalogo.functions";
@@ -83,6 +84,7 @@ function NovaConsulta() {
     <div className="space-y-7">
       {!product ? <>
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="font-sans text-3xl font-semibold tracking-tight">Central de Consultas</h1><p className="mt-1 text-muted-foreground">Escolha a consulta. O valor só sai do seu saldo depois que você confirmar.</p></div><SandboxBadge /></div>
+        {me.role === "parceiro" && <PartnerDirectCheckout products={products} userKey={me.partnerAccountId ?? "partner"} />}
         {me.role !== "operador" && <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5"><div className="flex items-center gap-4"><span className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold"><Wallet className="size-5" /></span><div><p className="text-sm text-muted-foreground">Seu saldo de teste</p><p className="text-2xl font-semibold">{wallets.isLoading ? "Carregando…" : saldo === null ? "Indisponível" : formatCents(saldo)}</p></div></div><Button asChild className="bg-gold text-gold-foreground hover:bg-gold/90"><Link to="/carteira"><Plus className="size-4" /> Carteira / créditos</Link></Button></div>}
         {!products.length ? <EmptyState title="Catálogo vazio" description="Aguardando sincronização dos produtos do fornecedor." action={me.role==="admin"?<Button asChild><Link to="/catalogo">Sincronizar catálogo</Link></Button>:undefined}/> :
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
