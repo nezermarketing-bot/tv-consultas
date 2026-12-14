@@ -33,14 +33,14 @@ export const getRetailOrder=createServerFn({method:"GET"}).middleware([requireSu
  const email=await verifiedEmail(context.userId);
  const {loadRetailOrder,retailStatus}=await import("./retail-orders.server");
  const o=await loadRetailOrder(data.id);
- if(o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");
+ if(o.partner_account_id!==null||o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");
  return retailStatus(o);
 });
 export const updateRetailOrder=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>schema.parse(d)).handler(async({data,context})=>{
  const email=await verifiedEmail(context.userId);
  const {loadRetailOrder,advanceRetailOrder,retailStatus}=await import("./retail-orders.server");
  const o=await loadRetailOrder(data.id);
- if(o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");
+ if(o.partner_account_id!==null||o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");
  await advanceRetailOrder(o);
  const current=await loadRetailOrder(o.id);
  if(current.status==="completed"){try{await (await import("./retail-worker.server")).sendRetailReadyEmail(o.id);}catch{/* outbox remains authoritative */}}
@@ -48,9 +48,9 @@ export const updateRetailOrder=createServerFn({method:"POST"}).middleware([requi
 });
 export const listMyRetailOrders=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const email=await verifiedEmail(context.userId),db=await admin();
- const {data,error}=await db.from("retail_orders" as never).select("id,product_name,status,created_at,price_cents").eq("user_id",context.userId).eq("email",email).order("created_at",{ascending:false}).limit(30);
+ const {data,error}=await db.from("retail_orders" as never).select("id,product_name,status,created_at,price_cents").eq("user_id",context.userId).eq("email",email).is("partner_account_id",null).order("created_at",{ascending:false}).limit(30);
  if(error)throw Error("Não foi possível carregar os pedidos.");
  return z.array(z.object({id:z.string().uuid(),product_name:z.string(),status:z.string(),created_at:z.string(),price_cents:z.number()})).parse(data??[]);
 });
 
-export const resumeMyRetailCheckout=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>schema.parse(d)).handler(async({data,context})=>{const email=await verifiedEmail(context.userId);const {loadRetailOrder,resumeRetailCheckout}=await import("./retail-orders.server");const o=await loadRetailOrder(data.id);if(o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");return resumeRetailCheckout(o);});
+export const resumeMyRetailCheckout=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>schema.parse(d)).handler(async({data,context})=>{const email=await verifiedEmail(context.userId);const {loadRetailOrder,resumeRetailCheckout}=await import("./retail-orders.server");const o=await loadRetailOrder(data.id);if(o.partner_account_id!==null||o.user_id!==context.userId||o.email!==email)throw Error("Pedido não encontrado.");return resumeRetailCheckout(o);});
