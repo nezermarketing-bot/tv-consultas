@@ -65,6 +65,7 @@ function toConsultation(raw: unknown, expectedTest: boolean, httpStatus?: number
   const body = nested && typeof nested === "object" && !Array.isArray(nested)
     ? { ...(nested as Record<string, unknown>), id: envelope?.["id"], situacao: envelope?.["situacao"], ...(envelope?.["teste"] !== undefined ? {teste:envelope["teste"]} : {}) }
     : raw;
+  if (!expectedTest && httpStatus !== 202 && (!body || typeof body !== "object" || !("teste" in body) || body.teste !== false)) throw new Error("Ambiente comercial não confirmado");
   const c = consultaSchema.parse(httpStatus === 202 && body && typeof body === "object" && !("teste" in body)
     ? { ...body, teste: expectedTest } : body);
   if (!ID_RE.test(c.id) || c.teste !== expectedTest || (httpStatus === 202 && c.situacao !== "processando") || (httpStatus === 201 && c.situacao === "processando"))
