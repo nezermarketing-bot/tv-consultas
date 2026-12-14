@@ -12,3 +12,4 @@
 0008_tv_supplier_costs_email.sql
 0009_tv_d6_composite.sql
 0003_tv_catalog_presentations.sql
+0010_tv_partner_direct_checkout.sql
