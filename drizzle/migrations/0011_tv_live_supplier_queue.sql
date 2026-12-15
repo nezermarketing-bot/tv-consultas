@@ -142,4 +142,40 @@ CREATE TRIGGER tv_live_supplier_pilot_guard BEFORE INSERT ON public.tv_real_pilo
  FOR EACH ROW EXECUTE FUNCTION public.tv_live_supplier_pilot_guard();
 REVOKE ALL ON FUNCTION public.tv_live_supplier_pilot_guard() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.tv_live_supplier_pilot_guard() TO service_role;
+-- Read-only operational overview: scoped by org, no document, report, email or protocol returned.
+CREATE FUNCTION public.tv_live_operations_summary(_org uuid) RETURNS jsonb
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $summary$
+ SELECT jsonb_build_object(
+ 'payments',jsonb_build_object(
+  'pending',count(*) FILTER(WHERE status='pending'),
+  'paid',count(*) FILTER(WHERE status='paid'),
+  'review',count(*) FILTER(WHERE status IN('review','disputed')),
+  'refunded',count(*) FILTER(WHERE status='refunded'),
+  'expired',count(*) FILTER(WHERE status='expired'),
+  'paid_cents',coalesce(sum(amount_cents) FILTER(WHERE status='paid'),0),
+  'reversed_cents',coalesce(sum(reversed_cents),0)
+ ),
+ 'wallets',(SELECT jsonb_build_object(
+  'count',count(*),'balance_cents',coalesce(sum(balance_cents),0),
+  'reserved_cents',coalesce(sum(reserved_cents),0),'deficit_cents',coalesce(sum(deficit_cents),0),
+  'frozen',count(*) FILTER(WHERE frozen_at IS NOT NULL)
+ ) FROM public.tv_live_wallets WHERE org_id=_org),
+ 'retail',(SELECT jsonb_build_object(
+  'awaiting_payment',count(*) FILTER(WHERE status='awaiting_payment'),
+  'holder_pending',count(*) FILTER(WHERE status='paid' AND holder_verified_at IS NULL),
+  'verified_pending',count(*) FILTER(WHERE status='paid' AND holder_verified_at IS NOT NULL),
+  'review',count(*) FILTER(WHERE status IN('review','disputed')),
+  'completed',count(*) FILTER(WHERE status='completed')
+ ) FROM public.tv_live_retail_orders WHERE org_id=_org),
+ 'components',(SELECT jsonb_build_object(
+  'pending',count(*) FILTER(WHERE q.status='pending'),
+  'in_flight',count(*) FILTER(WHERE q.status IN('submitted','processing')),
+  'review',count(*) FILTER(WHERE q.status='review'),
+  'finished',count(*) FILTER(WHERE q.status IN('success','no_records'))
+ ) FROM public.tv_live_supplier_components q JOIN public.tv_live_retail_orders o ON o.id=q.order_id WHERE o.org_id=_org)
+ ) FROM public.tv_live_payments WHERE org_id=_org
+$summary$;
+REVOKE ALL ON FUNCTION public.tv_live_operations_summary(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.tv_live_operations_summary(uuid) TO service_role;
+NOTIFY pgrst,'reload schema';
 COMMIT;
