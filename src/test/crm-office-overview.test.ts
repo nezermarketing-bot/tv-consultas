@@ -1,0 +1,48 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
+import {freshClaim,signBridge} from "@/lib/crm-bridge.server";
+import {receiveOfficeOverview} from "@/lib/crm-office-overview.server";
+import {readProductionPreflight} from "@/lib/partnerhub-preflight.server";
+vi.mock("@/lib/partnerhub-preflight.server",()=>({readProductionPreflight:vi.fn()}));
+const secret="fixture-not-a-real-secret-012345678901234567890123456789";
+const org="f8fe3549-4229-4de7-b363-9f4a34a284fd";
+const actor="11111111-1111-4111-8111-111111111111";
+const url="https://consultas.tvbancario.com.br/api/crm-office/overview";
+const group={missing:[],costCents:1643,documents:["cpf"],requiresAuthorization:true,sufficientBalance:true};
+beforeEach(()=>{
+ vi.stubEnv("TV_CONSULTAS_CRM_SSO_SECRET",secret);
+ vi.mocked(readProductionPreflight).mockResolvedValue({ok:true,keyStatus:"configurada",balanceCents:4000,d6:group,rating:{...group,costCents:2200},executionEnabled:false});
+});
+afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
+function request(token:string,method="POST",address=url){return new Request(address,{method,headers:{Authorization:"Bearer "+token}});}
+describe("CRM native office read-only endpoint",()=>{
+ it("rejects missing, invalid, wrong-purpose and wrong-org assertions without querying provider",async()=>{
+  for(const token of ["", "invalid",await signBridge(freshClaim("crm","consultas","login",actor,org)),await signBridge(freshClaim("crm","consultas","office-overview",actor,actor))]){
+   expect((await receiveOfficeOverview(request(token))).status).toBe(403);
+  }
+  expect(readProductionPreflight).not.toHaveBeenCalled();
+ });
+ it("rejects wrong HTTP method and host",async()=>{
+  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  expect((await receiveOfficeOverview(request(token,"GET"))).status).toBe(405);
+  expect((await receiveOfficeOverview(request(token,"POST","https://example.invalid/api/crm-office/overview"))).status).toBe(403);
+  expect(readProductionPreflight).not.toHaveBeenCalled();
+ });
+ it("returns only catalog and balance, not supplier credentials or execution access",async()=>{
+  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  const r=await receiveOfficeOverview(request(token));
+  expect(r.status).toBe(200);
+  expect(r.headers.get("cache-control")).toBe("no-store");
+  const data=await r.json();
+  expect(Object.keys(data).sort()).toEqual(["balanceCents","executionEnabled","ok","products"]);
+  expect(data.executionEnabled).toBe(false);
+  expect(data.products).toHaveLength(2);
+  expect(readProductionPreflight).toHaveBeenCalledTimes(1);
+ });
+ it("fails closed when the provider does not return a confirmed balance",async()=>{
+  vi.mocked(readProductionPreflight).mockResolvedValueOnce({ok:false,keyStatus:"configurada",reason:"provider_read"});
+  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  const r=await receiveOfficeOverview(request(token));
+  expect(r.status).toBe(503);
+  expect(await r.json()).toEqual({ok:false});
+ });
+});
