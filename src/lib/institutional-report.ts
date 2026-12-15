@@ -221,7 +221,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   }
   function verdict(){
     const v=r.verdict,t=toneFor(v?.tom);
-    const heading=v?.titulo??(r.status==="no_records"?"Nada consta na consulta":"Conclusão não informada");
+    const heading=v?.titulo??(r.status==="no_records"?"Nada consta na consulta":"Resultado da consulta");
     const details=v?.texto??"";
     const title=wrap(heading,22,CW-32,"F3"),desc=wrap(details,11,CW-32);
     const h=55+title.length*27+desc.length*16;
@@ -288,35 +288,6 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
   // Editorial treatment for the composite. Never sum overlapping records or infer a risk score.
 
-  function d6Map(bases:BaseReport[]){
-    section("Mapa das seis bases");
-    ensure(354);
-    const cx=W/2,cy=y+171;
-    const circle=(x:number,top:number,rad:number,fill:string,stroke:string,w=1)=>{
-      const k=rad*0.55228475,yy=H-top;
-      p.push(fill+" rg "+stroke+" RG "+w+" w "+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c B");
-    };
-    const center=(v:string,x:number,t:number,size:number,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
-    rect(M,y,CW,346,NAVY);outline(M,y,CW,346,GOLD);
-    circle(cx,cy,110,NAVY,"0.22 0.31 0.40",0.8);
-    const nodes=[{name:"SERASA",key:"SPC/Serasa",group:true},{name:"SPC",key:"SPC/Serasa",group:true},{name:"BOA VISTA",key:"SCPC / Boa Vista",group:false},{name:"QUOD",key:"QUOD",group:false},{name:"CENPROT",key:"CENPROT",group:false},{name:"CADIN",key:"CADIN",group:false}];
-    const points=nodes.map((n,i)=>({n,x:cx+112*Math.sin(i*Math.PI/3),t:cy-112*Math.cos(i*Math.PI/3)}));
-    for(const pt of points)segment(cx,cy,pt.x,pt.t,"0.32 0.41 0.50",0.7);
-    const first=points[0]!,second=points[1]!;
-    segment(first.x,first.t,second.x,second.t,GOLD,1.4);
-    circle(cx,cy,50,NAVY,GOLD,1.6);
-    center("D6",cx,cy-27,34,"F2",GOLD);
-    center("INTELLIGENCE",cx,cy+14,8,"F2",WHITE);
-    for(const pt of points){
-      const b=bases.find(a=>a.name===pt.n.key),c=b?.informed?GOLD:"0.49 0.57 0.65";
-      circle(pt.x,pt.t,36,BLUE,c,1.2);
-      center(pt.n.name,pt.x,pt.t-10,9,"F2",WHITE);
-      center(pt.n.group?"Combinado":b?.informed?"Informado":"Sem retorno",pt.x,pt.t+4,7.4,"F1","0.82 0.86 0.90");
-    }
-    center("SPC + Serasa: um retorno combinado, sem duplicação de valores.",cx,y+327,9,"F1","0.82 0.86 0.90");
-    y+=360;
-    bodyPage();
-  }
   function composite(bases:BaseReport[]){
     const cov=coverage(bases);
     const green=TONES['positivo']!,red=TONES['negativo']!,amber=TONES['alerta']!,neutral=TONES['neutro']!;
@@ -327,13 +298,6 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       if(Array.isArray(v)){for(const [i,item] of v.entries())fieldTree(item,[...path,"Registro "+(i+1)]);return;}
       if(typeof v==="object"){for(const [k,item] of Object.entries(v))if(item!=null)fieldTree(item,[...path,label(k)]);return;}
       pair(path.join(" · ")||"Informação complementar",v);
-    }
-    function editorialNote(title:string,desc:string,t=neutral){
-      const ls=wrap(desc,10,CW-28),h=37+ls.length*14;
-      if(h>200){line(title,11,"F2",t.ink);line(desc,10);return;}
-      ensure(h+12);rect(M,y,CW,h,t.fill);rect(M,y,3,h,t.ink);
-      text(title,M+13,y+10,10,"F2",t.ink);
-      ls.forEach((v,i)=>text(v,M+13,y+26+i*14,10,"F1",INK));y+=h+12;
     }
     function kpi(label:string,value:string,sub:string,x:number,w:number,color:string){
       rect(x,y,w,78,NAVY);rect(x,y,w,3,color);
@@ -357,7 +321,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     rect(M,y,CW,25,NAVY);text(d6?"CONSULTA / BASE":"BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
     text("RESULTADO PRINCIPAL",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
     for(const [i,b] of bases.entries()){
-      const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2"),pending=b.indicators.find(i=>i.rotulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="pendencias financeiras");
+      const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2");
       const rawVals=wrap(b.informed&&visible(b.summary)?b.summary:"Sem retorno",10,203,"F2");
       const vals=rawVals.length>2?["Consultar análise individual"]:rawVals,h=Math.max(45,17+Math.max(name.length,vals.length)*14);
       ensure(h);rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
@@ -386,7 +350,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const groups=[{n:cov.negative,name:"Desfavoráveis",color:red.ink},{n:cov.positive,name:"Favoráveis",color:green.ink},{n:cov.attention,name:"Atenção",color:amber.ink},{n:5-cov.negative-cov.positive-cov.attention,name:"Outros / não informados",color:MUTED}];
     ensure(75);let gx=M;for(const g of groups){if(g.n){rect(gx,y,CW*g.n/5,22,g.color);gx+=CW*g.n/5;}}
     y+=31;
-    for(const [i,g] of groups.entries()){
+    for(const [i,g] of groups.filter(g=>g.n>0).entries()){
       const x=M+(i%2)*(CW/2),yy=y+Math.floor(i/2)*21;rect(x,yy+3,8,8,g.color);text(g.name+": "+g.n,x+14,yy,10,"F2",INK);
     }
     y+=52;
@@ -428,67 +392,17 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
 
   function ratingDashboard(){
-    const m=ratingModel(r),teal="0.035 0.43 0.39",cyan="0.08 0.38 0.62",light="0.90 0.93 0.96";
-    const circle=(x:number,t:number,rad:number,fill:string,stroke?:string,w=1)=>{
-      const k=rad*0.55228475,yy=H-t;
-      p.push(fill+" rg "+(stroke?stroke+" RG "+w+" w ":"")+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c "+(stroke?"B":"f"));
-    };
-    const center=(v:string,x:number,t:number,size=10,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
-    section("Mapa do crédito");
-    line("Quatro dimensões de leitura do relatório. A roda mostra a disponibilidade de informações, não uma fórmula de aprovação.",10,"F1",MUTED);
-    ensure(338);
-    const mapY=y+5,cx=W/2,cy=mapY+158;
-    rect(M,y,CW,324,WHITE);outline(M,y,CW,324);
-    const coords=[[cx,cy-105],[cx+125,cy],[cx,cy+105],[cx-125,cy]] as const;
-    const items=[
-      {title:"BUREAUS",detail:"Restrições",has:m.groups[0]!.items.length>0},
-      {title:"BACEN / SCR",detail:"Carteira de crédito",has:m.groups[1]!.items.length>0},
-      {title:"RATING",detail:"Classe ou score",has:!!m.classLabel||m.score!==null},
-      {title:"RESULTADO",detail:"Conclusão informada",has:!!r.verdict},
-    ];
-    circle(cx,cy,92,WHITE,light,8);
-    for(let i=0;i<48;i++){
-      const a=i*Math.PI/24;segment(cx+99*Math.cos(a),cy+99*Math.sin(a),cx+103*Math.cos(a),cy+103*Math.sin(a),i%12===0?GOLD:BORDER,0.8);
-    }
-    circle(cx,cy,67,NAVY,GOLD,1.6);circle(cx,cy,60,NAVY,"0.18 0.29 0.39",0.65);
-    center("RATING",cx,cy-39,9,"F2",GOLD);
-    center(m.classLabel??"—",cx,cy-21,37,"F2",WHITE);
-    center(m.classLabel?"CLASSE INFORMADA":"SEM CLASSE",cx,cy+27,8,"F2","0.82 0.86 0.90");
-    for(const [i,c] of coords.entries()){
-      const item=items[i]!,color=item.has?teal:MUTED;
-      circle(c[0],c[1],15,WHITE,color,1.7);center(String(i+1),c[0],c[1]-7,12,"F2",color);
-      const xx=i===1?cx+166:i===3?cx-166:cx,tt=i===0?cy-151:i===2?cy+124:cy+20;
-      center(item.title,xx,tt,9,"F2",INK);
-      center(item.has?"Informado":"Não informado",xx,tt+13,8,"F1",color);
-    }
-    y+=338;
-    line("Mapa de informação • quatro dimensões",9,"F2",MUTED);
-    const tw=(CW-12)/2;
-    ensure(84);
-    for(const [i,k] of [{label:"CLASSE DE RATING",value:m.classLabel??"Não informada",color:GOLD},{label:"SCORE INFORMADO",value:m.score??"Não informado",color:cyan}].entries()){
-      const x=M+i*(tw+12),lines=wrap(k.value,18,tw-24,"F2");
-      rect(x,y,tw,74,NAVY);rect(x,y,tw,3,k.color);
-      text(k.label,x+12,y+13,9,"F2",GOLD);
-      lines.slice(0,2).forEach((l,j)=>text(l,x+12,y+30+j*19,18,"F2",WHITE));
-    }
-    y+=87;
-    if(m.score!==null||r.indicators.length||r.tables.length||r.diagnostic!=null)bodyPage();
+    const m=ratingModel(r);
     section("Resumo executivo");
     verdict();
-    if(m.score!==null){
-      const scale=m.fraction;
-      ensure(83);rect(M,y,CW,68,WHITE);outline(M,y,CW,68);
-      text("SCORE INFORMADO",M+12,y+9,9,"F2",MUTED);
-      const shown=m.limit!==null&&scale!==null&&!m.score.includes("/")?m.score+" / "+m.limit:m.score;
-      const short=shown.length<=14?shown:"Ver detalhes";
-      text(short,M+12,y+25,21,"F2",INK);
-      if(scale!==null){
-        const x=M+170,w=CW-190;rect(x,y+24,w,10,light);if(scale>0)rect(x,y+24,w*scale,10,cyan);
-        text("Posição na escala informada",x,y+40,9,"F1",MUTED);
-      }else text("Escala não confirmada; sem indicador proporcional.",M+170,y+30,9,"F1",MUTED);
-      y+=81;
-      if(m.score.length>14)pair("Score informado",m.score);
+    if(m.classLabel){
+      ensure(85);rounded(M,y,CW,71,NAVY,GOLD,9);
+      text("CLASSE DE RATING INFORMADA",M+16,y+12,10,"F2",GOLD);
+      text(m.classLabel,M+16,y+30,26,"F2",WHITE);
+      text("Classificação recebida na consulta",M+160,y+37,10,"F1","0.82 0.86 0.90");
+      y+=83;
     }
+    if(m.score!==null)scoreCards([{label:"Score informado",score:m.limit!==null&&m.fraction!==null?{valor:Math.round(m.fraction*m.limit*10000)/10000,maximo:m.limit}:m.score}]);
     for(const group of m.groups){
       if(!group.items.length)continue;
       section(group.title,60);
