@@ -8,6 +8,7 @@ import { ProductIcon } from "@/components/app/ProductIcon";
 import { createConsultation, type CreateResult } from "@/lib/consultas.functions";
 import { listCatalog } from "@/lib/catalogo.functions";
 import { getWallets } from "@/lib/carteira.functions";
+import { checkProductionSupplier } from "@/lib/admin.functions";
 import { FINALIDADES, formatCents, type Finalidade } from "@/lib/format";
 import { formatDocumentInput, parseDocument } from "@/lib/documents";
 import { SANDBOX_FIXTURES, isSandboxFixture } from "@/lib/sandbox-fixtures";
@@ -83,6 +84,7 @@ function NovaConsulta() {
     <div className="space-y-7">
       {!product ? <>
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="font-sans text-3xl font-semibold tracking-tight">Central de Consultas</h1><p className="mt-1 text-muted-foreground">Escolha a consulta. O valor só sai do seu saldo depois que você confirmar.</p></div><SandboxBadge /></div>
+        {me.role === "admin" && <OfficeSupplierStatus />}
         {me.role !== "operador" && <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5"><div className="flex items-center gap-4"><span className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-gold"><Wallet className="size-5" /></span><div><p className="text-sm text-muted-foreground">Seu saldo de teste</p><p className="text-2xl font-semibold">{wallets.isLoading ? "Carregando…" : saldo === null ? "Indisponível" : formatCents(saldo)}</p></div></div><Button asChild className="bg-gold text-gold-foreground hover:bg-gold/90"><Link to="/carteira"><Plus className="size-4" /> Carteira / créditos</Link></Button></div>}
         {!products.length ? <EmptyState title="Catálogo vazio" description="Aguardando sincronização dos produtos do fornecedor." action={me.role==="admin"?<Button asChild><Link to="/catalogo">Sincronizar catálogo</Link></Button>:undefined}/> :
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -114,4 +116,24 @@ function NovaConsulta() {
       <AlertDialog open={reconsulta!==null} onOpenChange={o=>!o&&setReconsulta(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="size-5 text-warning"/>Reconsulta cobrada</AlertDialogTitle><AlertDialogDescription>{reconsulta} Deseja confirmar uma nova cobrança?</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={!ready||m.isPending} onClick={()=>{setReconsulta(null);submit(true);}}>Consultar novamente</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
+}
+
+/** Existing read-only preflight. The backend enforces admin access and does not submit consultations. */
+function OfficeSupplierStatus() {
+  const me = useMe();
+  const load = useServerFn(checkProductionSupplier);
+  const q = useQuery({queryKey:["office-supplier-readiness",me.orgId,me.userId],queryFn:()=>load(),enabled:false,retry:false,staleTime:0});
+  const d=q.data;
+  return <section className="space-y-4 rounded-2xl border border-gold/30 bg-card p-5" aria-label="Operação interna do escritório">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 className="font-semibold">Operação interna · saldo comercial do fornecedor</h2><p className="mt-1 text-sm text-muted-foreground">Saldo pré-abastecido na Partner Hub, separado da carteira fictícia abaixo. Consulta de saldo e catálogo não gera cobrança.</p></div>
+      <Button variant="outline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching?"Validando…":"Verificar saldo real"}</Button>
+    </div>
+    {q.isError || (d && !d.ok) ? <p role="alert" className="text-sm text-destructive">Não foi possível confirmar o saldo comercial. Nenhum valor estimado será exibido.</p> : d?.ok && !q.isFetching ? <div className="grid gap-3 sm:grid-cols-3">
+      <div className="rounded-lg border p-3"><p className="text-sm text-muted-foreground">Saldo informado pelo fornecedor</p><strong className="text-xl">{formatCents(d.balanceCents)}</strong></div>
+      {([["D6",d.d6],["Rating",d.rating]] as const).map(([name,item])=><div key={name} className="rounded-lg border p-3"><p className="text-sm text-muted-foreground">{name} · custo informado</p><strong>{item.costCents===null?"Indisponível":formatCents(item.costCents)}</strong><p className="text-xs text-muted-foreground">{item.sufficientBalance?"Saldo suficiente para o custo cotado":"Saldo insuficiente ou não confirmado"}</p></div>)}
+    </div>:null}
+    <p className="text-sm text-muted-foreground">A Central ainda executa consultas de teste. Consultas reais permanecem restritas à homologação administrativa em Integrações, sujeitas à conciliação de pedidos pendentes. Saldo suficiente não significa produto liberado.</p>
+    <Button asChild variant="outline"><Link to="/integracoes">Abrir homologação e integrações <ArrowRight className="size-4"/></Link></Button>
+  </section>;
 }
