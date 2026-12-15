@@ -15,3 +15,4 @@
 0003_tv_catalog_presentations.sql
 0010_tv_real_supplier_pilot.sql
 0004_tv_live_foundation.sql
+0012_tv_office_consultations.sql
