@@ -3,6 +3,7 @@ import {admin} from "./actor.server";
 import {verifyBridge,officePayloadHash} from "./crm-bridge.server";
 import {resolveOfficeOwner} from "./crm-office-history.server";
 import {beginRealPilot,advanceRealPilot,realPilotStatus} from "./real-pilot.server";
+import {officeOriginAllowed} from "./crm-office-origin.server";
 const CRM_ORG="f8fe3549-4229-4de7-b363-9f4a34a284fd";
 const slug=z.enum(["diagnostico-seis-bases","rating","spc-brasil","boa-vista","quod","cenprot","cadin"]);
 const start=z.object({slug,document:z.string().max(20),authorizationRef:z.string().trim().min(10).max(200),attempt:z.string().uuid(),expectedCost:z.number().int().min(1).max(100000),confirmRealCharge:z.literal(true),confirmAuthorization:z.literal(true)}).strict();
@@ -21,20 +22,20 @@ async function readBody(request:Request){
 export async function receiveOfficeOperation(request:Request,operation:Operation){
  const reply=(status:number,body:unknown)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
  if(request.method!=="POST")return reply(405,{ok:false});
- if(new URL(request.url).origin!=="https://consultas.tvbancario.com.br")return reply(403,{ok:false});
+ if(!officeOriginAllowed(request))return reply(403,{ok:false});
  let claim,body:unknown;
  try{
   const header=request.headers.get("authorization")??"";
   if(!header.startsWith("Bearer "))return reply(403,{ok:false});
   const purpose=operation==="start"?"office-start":operation==="status"?"office-status":"office-progress";
   claim=await verifyBridge(header.slice(7),"crm","consultas",purpose);
-  if(claim.partner!==CRM_ORG||!claim.identity||!claim.payloadHash)return reply(403,{ok:false});
+  if(claim.partner!==CRM_ORG||!claim.officeAccess||!claim.payloadHash)return reply(403,{ok:false});
   const raw=await readBody(request);
   if(await officePayloadHash(raw)!==claim.payloadHash)return reply(403,{ok:false});
   body=JSON.parse(raw);
  }catch{return reply(403,{ok:false});}
  try{
-  const owner=await resolveOfficeOwner(claim.identity);
+  const owner=await resolveOfficeOwner(claim);
   if(!owner)return reply(403,{ok:false});
   if(operation==="status"){
    const parsed=identifier.parse(body);
