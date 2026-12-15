@@ -82,7 +82,7 @@ const productFamily=(name:string)=>{
   return "INFORMAÇÕES CADASTRAIS E DE CRÉDITO";
 };
 export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array {
-  if(!logo.jpeg.length||logo.width<=0||logo.height<=0)throw new Error("Logo institucional indisponível.");
+  if(!(logo.rgb??logo.jpeg)?.length||!Number.isSafeInteger(logo.width)||!Number.isSafeInteger(logo.height)||logo.width<=0||logo.height<=0)throw new Error("Logo institucional indisponível.");
   const bundle=fiveBaseReport(r),rating=isRating(r),d6=r.product===D6_NAME;
   const pages:string[][]=[];
   let p:string[]=[],y=0,sectionCount=0;
