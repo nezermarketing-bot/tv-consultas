@@ -131,6 +131,14 @@ BEGIN
  claim:=public.tv_live_supplier_claim();
  IF claim IS NULL OR claim->>'action'<>'submit' OR claim->>'orderId'<>ord::text THEN RAISE EXCEPTION 'supplier claim'; END IF;
  IF public.tv_live_supplier_claim() IS NOT NULL THEN RAISE EXCEPTION 'duplicate active supplier claim'; END IF;
+ -- A new pilot cannot begin while a live submission is unresolved, regardless of the pilot unique index.
+ BEGIN
+  INSERT INTO public.tv_real_pilot_orders(org_id,actor_id,attempt,slug,document_canonical,document_masked,document_type,authorization_ref,cost_cents,status)
+  VALUES(org,adm,gen_random_uuid(),'diagnostico-seis-bases','00000000001','***.000.000-**','cpf','Referência sintética QA',1643,'queued');
+  RAISE EXCEPTION 'pilot raced live claim' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM NOT LIKE 'fila comercial exige conciliação%' THEN RAISE; END IF;
+ END;
  IF public.tv_live_supplier_finish(ord,claim->>'slug',gen_random_uuid(),'review',NULL,NULL,'stale') THEN RAISE EXCEPTION 'stale token accepted'; END IF;
  IF NOT public.tv_live_supplier_finish(ord,claim->>'slug',(claim->>'token')::uuid,'processing','qa-supplier-protocol',NULL,NULL) THEN RAISE EXCEPTION 'supplier processing'; END IF;
  UPDATE public.tv_live_supplier_components SET updated_at=now()-interval '10 seconds' WHERE order_id=ord AND slug=claim->>'slug';
@@ -139,6 +147,13 @@ BEGIN
  IF public.tv_live_supplier_finish(ord,claim->>'slug',(claim->>'token')::uuid,'review','qa-supplier-protocol',NULL,'stale') THEN RAISE EXCEPTION 'old claim finished'; END IF;
  IF NOT public.tv_live_supplier_finish(ord,poll->>'slug',(poll->>'token')::uuid,'review','qa-supplier-protocol',NULL,'synthetic_ambiguity') THEN RAISE EXCEPTION 'review not saved'; END IF;
  IF public.tv_live_supplier_claim() IS NOT NULL OR (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'review' THEN RAISE EXCEPTION 'ambiguous submission not blocked'; END IF;
+ -- Simulate an interrupted worker only in this rolled-back fixture. It must not be reclaimed.
+ UPDATE public.tv_live_retail_orders SET status='paid' WHERE id=ord;
+ UPDATE public.tv_live_supplier_components SET status='submitted',claim_token=gen_random_uuid(),claimed_at=now()-interval '4 minutes',submitted_at=now()-interval '4 minutes',review_reason=NULL WHERE order_id=ord AND slug=poll->>'slug';
+ IF public.tv_live_supplier_claim() IS NOT NULL THEN RAISE EXCEPTION 'expired submission reclaimed'; END IF;
+ IF (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'review' OR
+    (SELECT review_reason FROM public.tv_live_supplier_components WHERE order_id=ord AND slug=poll->>'slug')<>'submission_timeout'
+ THEN RAISE EXCEPTION 'expired submission did not mark parent review'; END IF;
  UPDATE public.tv_live_retail_orders SET result='{"teste":false}' WHERE id=ord;
  PERFORM public.tv_live_pay_reverse((pay->>'id')::uuid,'pi_qa5','evt_r4','refund',4990,false);
  IF (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'refunded' THEN RAISE EXCEPTION 'retail refund'; END IF;
