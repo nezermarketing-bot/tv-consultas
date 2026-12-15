@@ -120,8 +120,9 @@ function NovaConsulta() {
 
 /** Existing read-only preflight. The backend enforces admin access and does not submit consultations. */
 function OfficeSupplierStatus() {
+  const me = useMe();
   const load = useServerFn(checkProductionSupplier);
-  const q = useQuery({queryKey:["office-supplier-readiness"],queryFn:()=>load(),enabled:false,retry:false,staleTime:0});
+  const q = useQuery({queryKey:["office-supplier-readiness",me.orgId,me.userId],queryFn:()=>load(),enabled:false,retry:false,staleTime:0});
   const d=q.data;
   return <section className="space-y-4 rounded-2xl border border-gold/30 bg-card p-5" aria-label="Operação interna do escritório">
     <div className="flex flex-wrap items-start justify-between gap-3">
