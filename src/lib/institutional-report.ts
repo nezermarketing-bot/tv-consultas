@@ -1,5 +1,5 @@
 import { D6_NAME } from "./five-bases";
-import { isRating, ratingModel } from "./rating-report";
+import { isRating, ratingPresentation } from "./rating-report";
 import { fiveBaseReport, coverage, brl, type BaseReport } from "./five-bases-report";
 // Relatório derivado; o documento original da fonte permanece intacto.
 // PDF A4, fontes padrão PDF (Times e Helvetica), sem dependências externas.
@@ -421,23 +421,48 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
 
   function ratingDashboard(){
-    const m=ratingModel(r);
+    const view=ratingPresentation(r),m=view.model;
     section("Resumo executivo");
     verdict();
-    if(m.classLabel){
+    if(view.grade){
       ensure(85);rounded(M,y,CW,71,NAVY,GOLD,9);
       text("CLASSE DE RATING INFORMADA",M+16,y+12,10,"F2",GOLD);
-      text(m.classLabel,M+16,y+30,26,"F2",WHITE);
+      text(view.grade,M+16,y+30,26,"F2",WHITE);
       text("Classificação recebida na consulta",M+160,y+37,10,"F1","0.82 0.86 0.90");
       y+=83;
     }
-    if(m.score!==null)scoreCards([{label:"Score informado",score:m.limit!==null&&m.fraction!==null?{valor:Math.round(m.fraction*m.limit*10000)/10000,maximo:m.limit}:m.score}]);
-    for(const group of m.groups){
-      if(!group.items.length)continue;
-      section(group.title,60);
-      metricGrid(group.items.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
+    scoreCards(view.ratings);
+    if(view.summary.length){
+      section("Indicadores de crédito",70);
+      metricGrid(view.summary.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
+      if(view.bacen&&view.grade)line("Rating BACEN e a classe de risco calculada são indicadores distintos.",9,"F1",MUTED);
+      line("Probabilidades e sugestões são estimativas recebidas na consulta, não aprovação efetiva.",9,"F1",MUTED);
     }
-    const other=m.remaining.filter(i=>!m.classLabel||i!==m.grade);
+    const profile=m.groups.find(g=>g.title==="Perfil financeiro");
+    const groups=[...(profile?[profile]:[]),...m.groups.filter(g=>g!==profile)];
+    for(const group of groups){
+      const items=group.items.filter(i=>!view.used.has(i));
+      if(!items.length)continue;
+      section(group.title,60);
+      metricGrid(items.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);
+    }
+    if(view.chances.length){
+      section("Chance de aprovação por produto",80);
+      line("Estimativas informadas na consulta. A decisão cabe ao concedente.",9,"F1",MUTED);
+      for(const item of view.chances){
+        const label=wrap(item.product,11,CW-115,"F2"),obs=item.observation?wrap(item.observation,9,CW-24):[];
+        const h=54+label.length*14+obs.length*12;ensure(h+8);
+        rounded(M,y,CW,h,WHITE,BORDER,8);
+        label.forEach((l,i)=>text(l,M+12,y+10+i*14,11,"F2",INK));
+        right(item.chance,M+CW-12,y+10,14,"F2",NAVY);
+        const top=y+18+label.length*14;
+        rect(M+12,top,CW-24,9,SOFT);if(item.value>0)rect(M+12,top,(CW-24)*item.value/100,9,GOLD);
+        if(item.status)text(item.status,M+12,top+15,9,"F2",INK);
+        obs.forEach((l,i)=>text(l,M+12,top+28+i*12,9,"F1",MUTED));
+        y+=h+8;
+      }
+    }
+    const other=m.remaining.filter(i=>!view.used.has(i));
     if(other.length){section("Outros indicadores");metricGrid(other.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);}
     const clean=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
     function fields(v:ReportValue,path:string[]=[],depth=0){
@@ -451,8 +476,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     if(r.tables.length){section("Registros detalhados",150);for(const t of r.tables)table(t);}
     if(r.diagnostic!=null){section("Informações complementares");fields(r.diagnostic);}
     section("Identificação e rastreabilidade",130);
-    const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol]] as const;
-    for(const [k,v] of identity){const ls=wrap(v,10,CW-140),h=Math.max(23,10+ls.length*13);ensure(h);rect(M,y,CW,h,WHITE);text(k,M+10,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+130,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;}
+    const identity=[["Titular",r.titular??""],["Documento",r.document],["Data",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol]] as const;
+    for(const [k,v] of identity){if(!visible(v))continue;const ls=wrap(v,10,CW-140),h=Math.max(23,10+ls.length*13);ensure(h);rect(M,y,CW,h,WHITE);text(k,M+10,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+130,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;}
     section("Como interpretar o resultado",80);
     line("O Rating e o score reproduzem os dados informados, sem representar decisão da TV Consultas nem garantia de aprovação. Dados ausentes não equivalem a nada consta. Confira os registros e confirme os valores com as instituições responsáveis.",10);
   }
