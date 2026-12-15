@@ -23,3 +23,8 @@ export const progressRealPilot=createServerFn({method:"POST"}).middleware([requi
 export const listRealPilots=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const a=await owner(context.userId);return (await import("./real-pilot.server")).listRealPilotOrders(a);
 });
+
+export const inspectRealPilotOrder=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>id.parse(d)).handler(async({data,context})=>{
+ const a=await owner(context.userId);
+ return (await import("./real-pilot.server")).inspectRealPilot(a,data.id);
+});
