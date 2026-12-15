@@ -20,7 +20,7 @@ const d6Rows=[
  {tone:"positivo",title:"Nada consta",amount:"0 · R$ 0,00",text:"Nenhum protesto localizado.",rows:[]},
  {tone:"negativo",title:"1 registro",amount:"1 · R$ 320,00",text:"Um registro de débito informado.",rows:[["21/04/2025","ÓRGÃO FICTÍCIO","CT-0004","R$ 320,00"]]},
 ] as const;
-const d6:ReportInput={...five,product:D6_NAME,protocol:"QA-D6",indicators:D6_MEMBERS.flatMap((b,i)=>{const row=d6Rows[i]!;return [{rotulo:b.name,valor:row.title},{rotulo:b.name+" — Pendências financeiras",valor:row.amount,tom:row.tone}]}),tables:D6_MEMBERS.flatMap((b,i)=>{const row=d6Rows[i]!;return row.rows.length?[{titulo:b.name+" — Registros",colunas:["Data","Credor","Contrato","Valor"],linhas:row.rows.map(v=>[...v])}]:[]}),diagnostic:D6_MEMBERS.map((b,i)=>{const row=d6Rows[i]!;return {base:b.name,veredito:{tom:row.tone,titulo:row.title,texto:row.text},score:null,diagnostico:null}})};
+const d6:ReportInput={...five,product:D6_NAME,protocol:"QA-D6",indicators:D6_MEMBERS.flatMap((b,i)=>{const row=d6Rows[i]!;return [{rotulo:b.name,valor:row.title},{rotulo:b.name+" — Pendências financeiras",valor:row.amount,tom:row.tone}]}),tables:D6_MEMBERS.flatMap((b,i)=>{const row=d6Rows[i]!;return row.rows.length?[{titulo:b.name+" — Registros",colunas:["Data","Credor","Contrato","Valor"],linhas:row.rows.map(v=>[...v])}]:[]}),diagnostic:D6_MEMBERS.map((b,i)=>{const row=d6Rows[i]!;return {base:b.name,veredito:{tom:row.tone,titulo:row.title,texto:row.text},score:i===0?{valor:350,maximo:1000,faixa:"301 e 400"}:i===1?{valor:442,maximo:1000,faixa:"Classe B"}:null,diagnostico:null}})};
 const cases:Record<string,ReportInput>={
  "09-d6-premium":d6,
  "10-d6-dados-limitados":{...d6,indicators:[],diagnostic:null},
