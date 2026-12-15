@@ -11,16 +11,17 @@ import {isSandboxFixture} from "@/lib/sandbox-fixtures";
 import {formatCents} from "@/lib/format";
 import {downloadInstitutionalReport} from "@/lib/institutional-report-download";
 import {GROUP_LOGO_DATA_URL} from "@/lib/group-brand";
-import {startRealPilot,getRealPilot,progressRealPilot,listRealPilots} from "@/lib/real-pilot.functions";
+import {startRealPilot,getRealPilot,progressRealPilot,listRealPilots,inspectRealPilotOrder} from "@/lib/real-pilot.functions";
 type Group={costCents:number|null;documents:string[];sufficientBalance:boolean;missing:string[]};
 type Quote={d6:Group;rating:Group};
 const labels:Record<string,string>={queued:"Aguardando envio",processing:"Consultando fornecedor",completed:"Relatório real disponível",review:"Revisão obrigatória",pending:"Aguardando",submitted:"Enviada",success:"Concluída",no_records:"Nada consta",failed:"Falhou",ambiguous:"A confirmar"};
 export function RealSupplierPilot({quote}:{quote:Quote|null}){
- const qc=useQueryClient(),start=useServerFn(startRealPilot),get=useServerFn(getRealPilot),advance=useServerFn(progressRealPilot),list=useServerFn(listRealPilots);
+ const qc=useQueryClient(),start=useServerFn(startRealPilot),get=useServerFn(getRealPilot),advance=useServerFn(progressRealPilot),list=useServerFn(listRealPilots),inspect=useServerFn(inspectRealPilotOrder);
  const history=useQuery({queryKey:["real-pilot-history"],queryFn:()=>list()});
  const [id,setId]=useState(""),[slug,setSlug]=useState<"diagnostico-seis-bases"|"rating">("diagnostico-seis-bases"),[doc,setDoc]=useState(""),[evidence,setEvidence]=useState(""),[auth,setAuth]=useState(false),[confirm,setConfirm]=useState(false),[attempt,setAttempt]=useState(()=>crypto.randomUUID());
  const [running,setRunning]=useState(false),locked=useRef(false);
  const order=useQuery({queryKey:["real-pilot-order",id],queryFn:()=>get({data:{id}}),enabled:!!id});
+ const review=useQuery({queryKey:["real-pilot-review",id],queryFn:()=>inspect({data:{id}}),enabled:false,retry:false});
  const group=slug==="rating"?quote?.rating:quote?.d6,parsed=parseDocument(doc);
  const ready=!!(group?.sufficientBalance&&group.costCents&&parsed&&!isSandboxFixture(parsed.canonical)&&group.documents.includes(parsed.type)&&evidence.trim().length>=10&&auth&&confirm);
  const create=useMutation({mutationFn:()=>{if(!ready||!group?.costCents||!parsed)throw Error("Confira os dados.");return start({data:{slug,document:parsed.canonical,authorizationRef:evidence.trim(),attempt,expectedCost:group.costCents,confirmAuthorization:true,confirmRealCharge:true}});},onSuccess:r=>{setId(r.id);setDoc("");setEvidence("");setAuth(false);setConfirm(false);setRunning(true);void qc.invalidateQueries({queryKey:["real-pilot-history"]});},onError:e=>toast.error(e.message),onSettled:()=>{locked.current=false;}});
@@ -49,7 +50,7 @@ export function RealSupplierPilot({quote}:{quote:Quote|null}){
  {order.data&&<><p className="font-semibold">{order.data.product} · {labels[order.data.status]} · {formatCents(order.data.costCents)}</p>
  {order.data.items.map(i=><p key={i.name} className="text-sm">{i.name} — {labels[i.status]??i.status}{i.protocol?" · "+i.protocol:""}</p>)}
  {["queued","processing"].includes(order.data.status)&&<Button disabled={running||step.isPending} onClick={()=>setRunning(true)}>{running?"Processando…":"Continuar pedido existente"}</Button>}
- {order.data.status==="review"&&<p role="alert">Resultado ou cobrança não confirmados. Não reenvie. Conciliação manual necessária.</p>}
+ {order.data.status==="review"&&<div className="space-y-2 rounded-lg border p-4"><p role="alert">Resultado ou cobrança não confirmados. Não reenvie. Conciliação manual necessária.</p><Button variant="outline" disabled={review.isFetching} onClick={()=>void review.refetch()}>{review.isFetching?"Conferindo protocolo…":"Conferir protocolo no fornecedor (sem nova cobrança)"}</Button>{review.isError&&<p>Não foi possível confirmar o protocolo.</p>}{review.data&&<div className="space-y-1 text-sm">{review.data.items.map(item=><p key={item.slug}>{item.slug} · {item.protocol??"Sem protocolo"} · {labels[item.state]??item.state}{item.httpStatus!==null?" (HTTP "+item.httpStatus+")":""}</p>)}<p>Saldo informado: {review.data.balanceCents===null?"Indisponível":formatCents(review.data.balanceCents)}</p><p>Estorno não confirmado. A trava permanece ativa até conciliação.</p></div>}</div>}
  {order.data.report&&<Button onClick={()=>{const r=order.data?.report;if(r)void downloadInstitutionalReport(r,GROUP_LOGO_DATA_URL,id).catch(()=>toast.error("Não foi possível gerar o PDF."));}}>Baixar PDF real</Button>}</>}
  </div>}
  {!id&&history.data?.length?<div className="space-y-2"><h3 className="font-semibold">Histórico de homologação real</h3>{history.data.map(o=><Button key={o.id} variant="outline" className="mr-2" onClick={()=>{setId(o.id);setRunning(false);}}>{o.slug==="rating"?"Rating":"D6"} · {labels[o.status]} · {formatCents(o.cost_cents)}</Button>)}</div>:null}
