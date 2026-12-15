@@ -3,7 +3,7 @@
 BEGIN;
 DO $test$
 DECLARE org uuid;adm uuid:=gen_random_uuid();op uuid:=gen_random_uuid();u1 uuid:=gen_random_uuid();u2 uuid:=gen_random_uuid();u3 uuid:=gen_random_uuid();buyer uuid:=gen_random_uuid();
- p1 uuid;p2 uuid;p3 uuid;a1 uuid:=gen_random_uuid();pay jsonb;pay2 jsonb;r jsonb;id1 uuid;id2 uuid;id3 uuid;w1 uuid;us1 uuid;us2 uuid;ord uuid;test_wallets jsonb;g text;
+ p1 uuid;p2 uuid;p3 uuid;a1 uuid:=gen_random_uuid();pay jsonb;pay2 jsonb;r jsonb;id1 uuid;id2 uuid;id3 uuid;w1 uuid;us1 uuid;us2 uuid;ord uuid;test_wallets jsonb;g text;quote jsonb:='[{"slug":"spc-brasil","cost":443},{"slug":"boa-vista","cost":300},{"slug":"quod","cost":300},{"slug":"cenprot","cost":300},{"slug":"cadin","cost":300}]'::jsonb;claim jsonb;poll jsonb;
 BEGIN
  SELECT id INTO org FROM public.orgs WHERE slug='tvbancario';
  SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.id),'[]') INTO test_wallets FROM public.wallet_accounts w;
@@ -115,12 +115,45 @@ BEGIN
  pay2:=public.tv_live_retail_begin(buyer,'qa@example.invalid',gen_random_uuid(),'diagnostico-seis-bases','00000000272','***.000.002-**',4990,'representante_autorizado','rascunho-0');
  IF (SELECT cost_cents FROM public.tv_live_retail_orders WHERE id=ord)<>1643 THEN RAISE EXCEPTION 'cost snapshot'; END IF;
  BEGIN PERFORM public.tv_live_retail_verify_holder(org,adm,ord,'Verificação fictícia de QA');RAISE EXCEPTION 'verified before payment' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
+ IF public.tv_live_supplier_init(ord,quote) THEN RAISE EXCEPTION 'queue before payment'; END IF;
  PERFORM public.tv_live_pay_confirm((pay->>'id')::uuid,'cs_live_qa5','pi_qa5',4990,'evt_c6');
  IF (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'paid' OR EXISTS(SELECT 1 FROM public.tv_live_ledger WHERE payment_id=(pay->>'id')::uuid) THEN RAISE EXCEPTION 'retail paid state'; END IF;
  BEGIN UPDATE public.tv_live_retail_orders SET result='{"teste":false}' WHERE id=ord;RAISE EXCEPTION 'report before holder verification' USING ERRCODE='XX000';EXCEPTION WHEN check_violation THEN NULL;END;
  BEGIN PERFORM public.tv_live_retail_verify_holder(org,op,ord,'Verificação fictícia de QA');RAISE EXCEPTION 'non admin verified' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
  BEGIN PERFORM public.tv_live_retail_verify_holder(org,adm,ord,'Documento 00000000191 conferido');RAISE EXCEPTION 'cpf in verification note' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
+ IF public.tv_live_supplier_init(ord,quote) THEN RAISE EXCEPTION 'queue before holder verification'; END IF;
  PERFORM public.tv_live_retail_verify_holder(org,adm,ord,'Verificação fictícia de QA');
+ BEGIN PERFORM public.tv_live_supplier_init(ord,quote - 0); RAISE EXCEPTION 'incomplete quote accepted' USING ERRCODE='XX000'; EXCEPTION WHEN raise_exception THEN NULL; END;
+ -- Execute the volatile RPC in a separate statement before reading its writes.
+ IF public.tv_live_supplier_init(ord,quote) IS DISTINCT FROM true THEN RAISE EXCEPTION 'supplier queue init returned false'; END IF;
+ IF (SELECT count(*) FROM public.tv_live_supplier_components WHERE order_id=ord)<>5 THEN RAISE EXCEPTION 'supplier queue component count'; END IF;
+ IF public.tv_live_supplier_init(ord,quote) THEN RAISE EXCEPTION 'duplicate quote'; END IF;
+ claim:=public.tv_live_supplier_claim();
+ IF claim IS NULL OR claim->>'action'<>'submit' OR claim->>'orderId'<>ord::text THEN RAISE EXCEPTION 'supplier claim'; END IF;
+ IF public.tv_live_supplier_claim() IS NOT NULL THEN RAISE EXCEPTION 'duplicate active supplier claim'; END IF;
+ -- A new pilot cannot begin while a live submission is unresolved, regardless of the pilot unique index.
+ BEGIN
+  INSERT INTO public.tv_real_pilot_orders(org_id,actor_id,attempt,slug,document_canonical,document_masked,document_type,authorization_ref,cost_cents,status)
+  VALUES(org,adm,gen_random_uuid(),'diagnostico-seis-bases','00000000001','***.000.000-**','cpf','Referência sintética QA',1643,'queued');
+  RAISE EXCEPTION 'pilot raced live claim' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM NOT LIKE 'fila comercial exige conciliação%' THEN RAISE; END IF;
+ END;
+ IF public.tv_live_supplier_finish(ord,claim->>'slug',gen_random_uuid(),'review',NULL,NULL,'stale') THEN RAISE EXCEPTION 'stale token accepted'; END IF;
+ IF NOT public.tv_live_supplier_finish(ord,claim->>'slug',(claim->>'token')::uuid,'processing','qa-supplier-protocol',NULL,NULL) THEN RAISE EXCEPTION 'supplier processing'; END IF;
+ UPDATE public.tv_live_supplier_components SET updated_at=now()-interval '10 seconds' WHERE order_id=ord AND slug=claim->>'slug';
+ poll:=public.tv_live_supplier_claim();
+ IF poll IS NULL OR poll->>'action'<>'poll' OR poll->>'protocol'<>'qa-supplier-protocol' OR poll->>'token'=claim->>'token' THEN RAISE EXCEPTION 'poll not durable'; END IF;
+ IF public.tv_live_supplier_finish(ord,claim->>'slug',(claim->>'token')::uuid,'review','qa-supplier-protocol',NULL,'stale') THEN RAISE EXCEPTION 'old claim finished'; END IF;
+ IF NOT public.tv_live_supplier_finish(ord,poll->>'slug',(poll->>'token')::uuid,'review','qa-supplier-protocol',NULL,'synthetic_ambiguity') THEN RAISE EXCEPTION 'review not saved'; END IF;
+ IF public.tv_live_supplier_claim() IS NOT NULL OR (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'review' THEN RAISE EXCEPTION 'ambiguous submission not blocked'; END IF;
+ -- Simulate an interrupted worker only in this rolled-back fixture. It must not be reclaimed.
+ UPDATE public.tv_live_retail_orders SET status='paid' WHERE id=ord;
+ UPDATE public.tv_live_supplier_components SET status='submitted',claim_token=gen_random_uuid(),claimed_at=now()-interval '4 minutes',submitted_at=now()-interval '4 minutes',review_reason=NULL WHERE order_id=ord AND slug=poll->>'slug';
+ IF public.tv_live_supplier_claim() IS NOT NULL THEN RAISE EXCEPTION 'expired submission reclaimed'; END IF;
+ IF (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'review' OR
+    (SELECT review_reason FROM public.tv_live_supplier_components WHERE order_id=ord AND slug=poll->>'slug')<>'submission_timeout'
+ THEN RAISE EXCEPTION 'expired submission did not mark parent review'; END IF;
  UPDATE public.tv_live_retail_orders SET result='{"teste":false}' WHERE id=ord;
  PERFORM public.tv_live_pay_reverse((pay->>'id')::uuid,'pi_qa5','evt_r4','refund',4990,false);
  IF (SELECT status FROM public.tv_live_retail_orders WHERE id=ord)<>'refunded' THEN RAISE EXCEPTION 'retail refund'; END IF;
@@ -135,12 +168,23 @@ BEGIN
  PERFORM public.tv_live_gate_set(org,adm,'lgpd_review',false,NULL);
  IF NOT (SELECT kill_switch AND NOT retail_enabled AND NOT partner_enabled FROM public.tv_live_controls WHERE org_id=org) THEN RAISE EXCEPTION 'gate withdrawal did not close sales'; END IF;
 
+ -- Aggregate operations view has no personal data, does not mix organisations or sandbox money.
+ r:=public.tv_live_operations_summary(org);
+ IF (r#>>'{wallets,count}')::bigint IS DISTINCT FROM (SELECT count(*) FROM public.tv_live_wallets WHERE org_id=org)
+ OR (r#>>'{wallets,balance_cents}')::bigint IS DISTINCT FROM (SELECT coalesce(sum(balance_cents),0) FROM public.tv_live_wallets WHERE org_id=org)
+ OR (r#>>'{payments,paid_cents}')::bigint IS DISTINCT FROM (SELECT coalesce(sum(amount_cents),0) FROM public.tv_live_payments WHERE org_id=org AND status='paid')
+ OR r#>>'{components,review}' IS DISTINCT FROM '1' OR r#>>'{components,pending}' IS DISTINCT FROM '4'
+ OR r::text LIKE '%qa@example.invalid%' OR r::text LIKE '%qa-supplier-protocol%' THEN RAISE EXCEPTION 'operational summary mismatch'; END IF;
+ r:=public.tv_live_operations_summary(gen_random_uuid());
+ IF r#>>'{wallets,count}' IS DISTINCT FROM '0' OR r#>>'{payments,paid_cents}' IS DISTINCT FROM '0' OR r#>>'{components,pending}' IS DISTINCT FROM '0'
+ THEN RAISE EXCEPTION 'operational summary organization scope'; END IF;
+
  -- 9. History is immutable; nothing reachable from the browser roles; sandbox untouched.
  BEGIN DELETE FROM public.tv_live_ledger WHERE wallet_id=w1;RAISE EXCEPTION 'ledger deleted' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
  BEGIN UPDATE public.tv_live_ledger SET amount_cents=1 WHERE wallet_id=w1;RAISE EXCEPTION 'ledger edited' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
  BEGIN DELETE FROM public.tv_live_payments WHERE id=id1;RAISE EXCEPTION 'payment deleted' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
  BEGIN DELETE FROM public.tv_live_stripe_events WHERE event_id='evt_c1';RAISE EXCEPTION 'event deleted' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
- FOREACH g IN ARRAY ARRAY['tv_live_gates','tv_live_controls','tv_live_products','tv_live_wallets','tv_live_payments','tv_live_usages','tv_live_ledger','tv_live_stripe_events','tv_live_retail_orders'] LOOP
+ FOREACH g IN ARRAY ARRAY['tv_live_gates','tv_live_controls','tv_live_products','tv_live_wallets','tv_live_payments','tv_live_usages','tv_live_ledger','tv_live_stripe_events','tv_live_retail_orders','tv_live_supplier_components'] LOOP
   IF has_table_privilege('authenticated','public.'||g,'SELECT') OR has_table_privilege('anon','public.'||g,'SELECT') OR has_table_privilege('authenticated','public.'||g,'INSERT') OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=('public.'||g)::regclass) THEN RAISE EXCEPTION 'privilege leak %',g; END IF;
  END LOOP;
  IF EXISTS(SELECT 1 FROM pg_proc f JOIN pg_namespace n ON n.oid=f.pronamespace WHERE n.nspname='public' AND f.proname LIKE 'tv\_live\_%' AND (has_function_privilege('authenticated',f.oid,'EXECUTE') OR has_function_privilege('anon',f.oid,'EXECUTE'))) THEN RAISE EXCEPTION 'function privilege leak'; END IF;

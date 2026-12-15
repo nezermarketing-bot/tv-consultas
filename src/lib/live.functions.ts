@@ -105,3 +105,19 @@ export const verifyLiveHolder = createServerFn({ method: "POST" }).middleware([r
     await call("tv_live_retail_verify_holder", { _org: a.orgId, _actor: a.userId, _id: data.orderId, _ref: data.reference });
     return { ok: true };
   });
+
+const nonnegative = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const operationsSchema = z.object({
+  payments: z.object({pending:nonnegative,paid:nonnegative,review:nonnegative,refunded:nonnegative,expired:nonnegative,paid_cents:nonnegative,reversed_cents:nonnegative}),
+  wallets: z.object({count:nonnegative,balance_cents:nonnegative,reserved_cents:nonnegative,deficit_cents:nonnegative,frozen:nonnegative}),
+  retail: z.object({awaiting_payment:nonnegative,holder_pending:nonnegative,verified_pending:nonnegative,review:nonnegative,completed:nonnegative}),
+  components: z.object({pending:nonnegative,in_flight:nonnegative,review:nonnegative,finished:nonnegative}),
+});
+/** Finance/admin only; organisation comes exclusively from the authenticated actor. */
+export const getLiveOperationsSummary = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({context}) => {
+    const a = await requireActor(context.userId);
+    requireRole(a, canFinance(a));
+    return operationsSchema.parse(await call("tv_live_operations_summary", {_org:a.orgId}));
+  });
