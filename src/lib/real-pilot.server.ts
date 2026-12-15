@@ -13,7 +13,7 @@ const order=z.object({id:uuid,slug:z.enum([D6_SLUG,"rating","spc-brasil","boa-vi
 const component=z.object({slug:z.string(),cost_cents:z.number().int(),status:z.string(),protocol:z.string().nullable(),result:z.unknown(),updated_at:z.string()});
 type Component=z.infer<typeof component>;
 type Order=z.infer<typeof order>;
-type Owner={orgId:string;userId:string};
+type Owner={orgId:string;userId:string;crmActorId?:string;crmAdmin?:boolean};
 const slugs=(slug:Order["slug"]):readonly string[]=>slug===D6_SLUG?D6_MEMBERS.map(b=>b.slug):[slug];
 const productName=(slug:Order["slug"])=>slug===D6_SLUG?D6_NAME:D6_MEMBERS.find(b=>b.slug===slug)?.name??"Rating";
 function adapter(){
@@ -26,7 +26,10 @@ async function rpc(a:Owner,name:string,args:Record<string,unknown>){
  return data;
 }
 async function load(a:Owner,id:string){
- const db=await admin(),{data,error}=await db.from("tv_real_pilot_orders" as never).select("id,slug,document_canonical,document_masked,document_type,cost_cents,status,created_at,retention_until").eq("org_id",a.orgId).eq("actor_id",a.userId).eq("id",id).single();
+ const db=await admin();
+ let query=db.from("tv_real_pilot_orders" as never).select("id,slug,document_canonical,document_masked,document_type,cost_cents,status,created_at,retention_until").eq("org_id",a.orgId).eq("actor_id",a.userId).eq("id",id);
+ if(a.crmActorId&&!a.crmAdmin)query=query.eq("crm_actor_id",a.crmActorId);
+ const {data,error}=await query.single();
  if(error)throw Error("Pedido indisponível.");
  return order.parse(data);
 }
@@ -59,7 +62,7 @@ export async function beginRealPilot(a:Owner,input:{slug:Order["slug"];document:
  const items=exactQuote(catalog.data,input.slug,doc.type),cost=items.reduce((n,p)=>n+p.cost,0);
  if(cost!==input.expectedCost)throw Error("Custo atualizado. Valide novamente antes de confirmar.");
  if(balance.data.saldoCentavos<cost+await officeReviewExposure())throw Error("Saldo da API comercial insuficiente. Abasteça a Partner Hub.");
- const id=uuid.parse(await rpc(a,"tv_real_pilot_begin",{_attempt:input.attempt,_slug:input.slug,_doc:doc.canonical,_mask:doc.masked,_type:doc.type,_auth:input.authorizationRef,_cost:cost,_items:items}));
+ const id=uuid.parse(await rpc(a,a.crmActorId?"tv_office_begin_for_crm":"tv_real_pilot_begin",{...(a.crmActorId?{_crm_actor:a.crmActorId}:{}),_attempt:input.attempt,_slug:input.slug,_doc:doc.canonical,_mask:doc.masked,_type:doc.type,_auth:input.authorizationRef,_cost:cost,_items:items}));
  return {id};
 }
 export function validateRealResult(c:ProviderConsultation,o:Pick<Order,"document_canonical"|"document_type">,item:Pick<Component,"slug"|"cost_cents"|"protocol">){
@@ -123,7 +126,10 @@ export async function realPilotStatus(a:Owner,id:string){
  return {id:o.id,product:productName(o.slug),status:o.status,costCents:o.cost_cents,items:rows.map(r=>({name:D6_MEMBERS.find(b=>b.slug===r.slug)?.name??"Rating",status:r.status,protocol:r.protocol})),report};
 }
 export async function listRealPilotOrders(a:Owner){
- const db=await admin(),{data,error}=await db.from("tv_real_pilot_orders" as never).select("id,slug,status,cost_cents,created_at").eq("org_id",a.orgId).eq("actor_id",a.userId).order("created_at",{ascending:false}).limit(20);
+ const db=await admin();
+ let query=db.from("tv_real_pilot_orders" as never).select("id,slug,status,cost_cents,created_at").eq("org_id",a.orgId).eq("actor_id",a.userId);
+ if(a.crmActorId&&!a.crmAdmin)query=query.eq("crm_actor_id",a.crmActorId);
+ const {data,error}=await query.order("created_at",{ascending:false}).limit(20);
  if(error)throw Error("Histórico indisponível.");
  return z.array(order.pick({id:true,slug:true,status:true,cost_cents:true,created_at:true})).parse(data??[]);
 }
