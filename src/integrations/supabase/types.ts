@@ -1257,6 +1257,546 @@ export type Database = {
           },
         ]
       }
+      tv_live_controls: {
+        Row: {
+          kill_reason: string | null
+          kill_switch: boolean
+          org_id: string
+          partner_enabled: boolean
+          retail_enabled: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          kill_reason?: string | null
+          kill_switch?: boolean
+          org_id: string
+          partner_enabled?: boolean
+          retail_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          kill_reason?: string | null
+          kill_switch?: boolean
+          org_id?: string
+          partner_enabled?: boolean
+          retail_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_controls_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_gates: {
+        Row: {
+          confirmed: boolean
+          confirmed_at: string | null
+          confirmed_by: string | null
+          evidence_ref: string | null
+          gate: string
+          org_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed?: boolean
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          evidence_ref?: string | null
+          gate: string
+          org_id: string
+          updated_at?: string
+        }
+        Update: {
+          confirmed?: boolean
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          evidence_ref?: string | null
+          gate?: string
+          org_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_gates_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_ledger: {
+        Row: {
+          actor_id: string | null
+          amount_cents: number
+          balance_after: number
+          created_at: string
+          deficit_after: number
+          entry_type: string
+          id: string
+          org_id: string
+          payment_id: string | null
+          reserved_after: number
+          stripe_event: string | null
+          usage_id: string | null
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount_cents: number
+          balance_after: number
+          created_at?: string
+          deficit_after: number
+          entry_type: string
+          id?: string
+          org_id: string
+          payment_id?: string | null
+          reserved_after: number
+          stripe_event?: string | null
+          usage_id?: string | null
+          wallet_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          amount_cents?: number
+          balance_after?: number
+          created_at?: string
+          deficit_after?: number
+          entry_type?: string
+          id?: string
+          org_id?: string
+          payment_id?: string | null
+          reserved_after?: number
+          stripe_event?: string | null
+          usage_id?: string | null
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_ledger_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_ledger_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "tv_live_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_ledger_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "tv_live_usages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_ledger_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "tv_live_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_payments: {
+        Row: {
+          actor_id: string
+          amount_cents: number
+          attempt_key: string
+          created_at: string
+          environment: Database["public"]["Enums"]["provider_env"]
+          id: string
+          kind: string
+          org_id: string
+          paid_at: string | null
+          partner_account_id: string | null
+          reversed_cents: number
+          status: string
+          stripe_payment: string | null
+          stripe_session: string | null
+          wallet_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          amount_cents: number
+          attempt_key: string
+          created_at?: string
+          environment?: Database["public"]["Enums"]["provider_env"]
+          id?: string
+          kind: string
+          org_id: string
+          paid_at?: string | null
+          partner_account_id?: string | null
+          reversed_cents?: number
+          status?: string
+          stripe_payment?: string | null
+          stripe_session?: string | null
+          wallet_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          amount_cents?: number
+          attempt_key?: string
+          created_at?: string
+          environment?: Database["public"]["Enums"]["provider_env"]
+          id?: string
+          kind?: string
+          org_id?: string
+          paid_at?: string | null
+          partner_account_id?: string | null
+          reversed_cents?: number
+          status?: string
+          stripe_payment?: string | null
+          stripe_session?: string | null
+          wallet_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_payments_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_payments_partner_account_id_fkey"
+            columns: ["partner_account_id"]
+            isOneToOne: false
+            referencedRelation: "partner_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_payments_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "tv_live_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_products: {
+        Row: {
+          blocked_reason: string | null
+          cost_cents: number | null
+          homologated: boolean
+          homologation_ref: string | null
+          org_id: string
+          partner_enabled: boolean
+          partner_price_cents: number | null
+          product_name: string
+          retail_enabled: boolean
+          retail_price_cents: number | null
+          slug: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_reason?: string | null
+          cost_cents?: number | null
+          homologated?: boolean
+          homologation_ref?: string | null
+          org_id: string
+          partner_enabled?: boolean
+          partner_price_cents?: number | null
+          product_name: string
+          retail_enabled?: boolean
+          retail_price_cents?: number | null
+          slug: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          blocked_reason?: string | null
+          cost_cents?: number | null
+          homologated?: boolean
+          homologation_ref?: string | null
+          org_id?: string
+          partner_enabled?: boolean
+          partner_price_cents?: number | null
+          product_name?: string
+          retail_enabled?: boolean
+          retail_price_cents?: number | null
+          slug?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_products_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_retail_orders: {
+        Row: {
+          completed_at: string | null
+          consent_at: string
+          cost_cents: number
+          created_at: string
+          document_canonical: string | null
+          document_masked: string
+          email: string
+          environment: Database["public"]["Enums"]["provider_env"]
+          holder_verification_ref: string | null
+          holder_verified_at: string | null
+          holder_verified_by: string | null
+          id: string
+          legal_basis: string
+          org_id: string
+          payment_id: string
+          price_cents: number
+          product_name: string
+          product_slug: string
+          result: Json | null
+          retention_until: string | null
+          status: string
+          terms_version: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          consent_at?: string
+          cost_cents: number
+          created_at?: string
+          document_canonical?: string | null
+          document_masked: string
+          email: string
+          environment?: Database["public"]["Enums"]["provider_env"]
+          holder_verification_ref?: string | null
+          holder_verified_at?: string | null
+          holder_verified_by?: string | null
+          id?: string
+          legal_basis: string
+          org_id: string
+          payment_id: string
+          price_cents: number
+          product_name: string
+          product_slug: string
+          result?: Json | null
+          retention_until?: string | null
+          status?: string
+          terms_version: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          consent_at?: string
+          cost_cents?: number
+          created_at?: string
+          document_canonical?: string | null
+          document_masked?: string
+          email?: string
+          environment?: Database["public"]["Enums"]["provider_env"]
+          holder_verification_ref?: string | null
+          holder_verified_at?: string | null
+          holder_verified_by?: string | null
+          id?: string
+          legal_basis?: string
+          org_id?: string
+          payment_id?: string
+          price_cents?: number
+          product_name?: string
+          product_slug?: string
+          result?: Json | null
+          retention_until?: string | null
+          status?: string
+          terms_version?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_retail_orders_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_retail_orders_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "tv_live_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_stripe_events: {
+        Row: {
+          event_id: string
+          event_type: string
+          outcome: string
+          payment_id: string
+          received_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_id: string
+          event_type: string
+          outcome: string
+          payment_id: string
+          received_at?: string
+        }
+        Update: {
+          event_id?: string
+          event_type?: string
+          outcome?: string
+          payment_id?: string
+          received_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_stripe_events_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "tv_live_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_usages: {
+        Row: {
+          actor_id: string
+          attempt_key: string
+          closed_at: string | null
+          cost_cents: number
+          created_at: string
+          id: string
+          org_id: string
+          partner_account_id: string
+          price_cents: number
+          slug: string
+          status: string
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          attempt_key: string
+          closed_at?: string | null
+          cost_cents: number
+          created_at?: string
+          id?: string
+          org_id: string
+          partner_account_id: string
+          price_cents: number
+          slug: string
+          status?: string
+          wallet_id: string
+        }
+        Update: {
+          actor_id?: string
+          attempt_key?: string
+          closed_at?: string | null
+          cost_cents?: number
+          created_at?: string
+          id?: string
+          org_id?: string
+          partner_account_id?: string
+          price_cents?: number
+          slug?: string
+          status?: string
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_usages_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_usages_partner_account_id_fkey"
+            columns: ["partner_account_id"]
+            isOneToOne: false
+            referencedRelation: "partner_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_usages_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "tv_live_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_live_wallets: {
+        Row: {
+          balance_cents: number
+          created_at: string
+          deficit_cents: number
+          environment: Database["public"]["Enums"]["provider_env"]
+          frozen_at: string | null
+          frozen_reason: string | null
+          id: string
+          org_id: string
+          partner_account_id: string
+          reserved_cents: number
+        }
+        ComputedFields: never
+        Insert: {
+          balance_cents?: number
+          created_at?: string
+          deficit_cents?: number
+          environment?: Database["public"]["Enums"]["provider_env"]
+          frozen_at?: string | null
+          frozen_reason?: string | null
+          id?: string
+          org_id: string
+          partner_account_id: string
+          reserved_cents?: number
+        }
+        Update: {
+          balance_cents?: number
+          created_at?: string
+          deficit_cents?: number
+          environment?: Database["public"]["Enums"]["provider_env"]
+          frozen_at?: string | null
+          frozen_reason?: string | null
+          id?: string
+          org_id?: string
+          partner_account_id?: string
+          reserved_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_live_wallets_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_live_wallets_partner_account_id_fkey"
+            columns: ["partner_account_id"]
+            isOneToOne: false
+            referencedRelation: "partner_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tv_real_pilot_components: {
         Row: {
           cost_cents: number
@@ -1685,6 +2225,119 @@ export type Database = {
           _local_user: string
           _name: string
         }
+        Returns: Json
+      }
+      tv_live_can_sell: {
+        Args: { _channel: string; _org: string; _slug: string }
+        Returns: boolean
+      }
+      tv_live_control_set: {
+        Args: {
+          _actor: string
+          _kill: boolean
+          _org: string
+          _partner: boolean
+          _reason: string
+          _retail: boolean
+        }
+        Returns: Json
+      }
+      tv_live_gate_set: {
+        Args: {
+          _actor: string
+          _confirmed: boolean
+          _evidence: string
+          _gate: string
+          _org: string
+        }
+        Returns: Json
+      }
+      tv_live_gates_ok: { Args: { _org: string }; Returns: boolean }
+      tv_live_pay_confirm: {
+        Args: {
+          _amount: number
+          _event: string
+          _id: string
+          _payment: string
+          _session: string
+        }
+        Returns: Json
+      }
+      tv_live_pay_expire: {
+        Args: { _event: string; _id: string; _session: string }
+        Returns: Json
+      }
+      tv_live_pay_link: {
+        Args: { _id: string; _session: string }
+        Returns: undefined
+      }
+      tv_live_pay_load: { Args: { _id: string }; Returns: Json }
+      tv_live_pay_reverse: {
+        Args: {
+          _disputed: boolean
+          _event: string
+          _id: string
+          _kind: string
+          _payment: string
+          _refunded_total: number
+        }
+        Returns: Json
+      }
+      tv_live_product_set: {
+        Args: {
+          _actor: string
+          _cost: number
+          _homologated: boolean
+          _org: string
+          _partner: boolean
+          _partner_price: number
+          _retail: boolean
+          _retail_price: number
+          _slug: string
+        }
+        Returns: Json
+      }
+      tv_live_readiness: { Args: { _org: string }; Returns: Json }
+      tv_live_reserve: {
+        Args: {
+          _actor: string
+          _attempt: string
+          _org: string
+          _partner: string
+          _slug: string
+        }
+        Returns: Json
+      }
+      tv_live_retail_begin: {
+        Args: {
+          _attempt: string
+          _document: string
+          _email: string
+          _legal: string
+          _masked: string
+          _price: number
+          _slug: string
+          _terms: string
+          _user: string
+        }
+        Returns: Json
+      }
+      tv_live_retail_verify_holder: {
+        Args: { _actor: string; _id: string; _org: string; _ref: string }
+        Returns: undefined
+      }
+      tv_live_topup_begin: {
+        Args: {
+          _actor: string
+          _amount: number
+          _attempt: string
+          _org: string
+          _partner: string
+        }
+        Returns: Json
+      }
+      tv_live_usage_close: {
+        Args: { _action: string; _id: string }
         Returns: Json
       }
       tv_real_pilot_assert_admin: {

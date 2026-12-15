@@ -19,11 +19,13 @@ import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedFinanceiroRouteImport } from './routes/_authenticated/financeiro'
+import { Route as AuthenticatedGoLiveRouteImport } from './routes/_authenticated/go-live'
 import { Route as AuthenticatedIntegracoesRouteImport } from './routes/_authenticated/integracoes'
 import { Route as AuthenticatedParceirosRouteImport } from './routes/_authenticated/parceiros'
 import { Route as AuthenticatedConsultasIndexRouteImport } from './routes/_authenticated/consultas/index'
 import { Route as AuthenticatedConsultasIdRouteImport } from './routes/_authenticated/consultas/$id'
 import { Route as AuthenticatedConsultasNovaRouteImport } from './routes/_authenticated/consultas/nova'
+import { Route as ApiPublicStripeLiveWebhookRouteImport } from './routes/api/public/stripe-live/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -75,6 +77,11 @@ const AuthenticatedFinanceiroRoute = AuthenticatedFinanceiroRouteImport.update({
   path: '/financeiro',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedGoLiveRoute = AuthenticatedGoLiveRouteImport.update({
+  id: '/go-live',
+  path: '/go-live',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedIntegracoesRoute =
   AuthenticatedIntegracoesRouteImport.update({
     id: '/integracoes',
@@ -104,6 +111,12 @@ const AuthenticatedConsultasNovaRoute =
     path: '/consultas/nova',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicStripeLiveWebhookRoute =
+  ApiPublicStripeLiveWebhookRouteImport.update({
+    id: '/api/public/stripe-live/webhook',
+    path: '/api/public/stripe-live/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -115,11 +128,13 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
+  '/go-live': typeof AuthenticatedGoLiveRoute
   '/integracoes': typeof AuthenticatedIntegracoesRoute
   '/parceiros': typeof AuthenticatedParceirosRoute
   '/consultas/$id': typeof AuthenticatedConsultasIdRoute
   '/consultas/nova': typeof AuthenticatedConsultasNovaRoute
   '/consultas/': typeof AuthenticatedConsultasIndexRoute
+  '/api/public/stripe-live/webhook': typeof ApiPublicStripeLiveWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -131,11 +146,13 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
+  '/go-live': typeof AuthenticatedGoLiveRoute
   '/integracoes': typeof AuthenticatedIntegracoesRoute
   '/parceiros': typeof AuthenticatedParceirosRoute
   '/consultas/$id': typeof AuthenticatedConsultasIdRoute
   '/consultas/nova': typeof AuthenticatedConsultasNovaRoute
   '/consultas': typeof AuthenticatedConsultasIndexRoute
+  '/api/public/stripe-live/webhook': typeof ApiPublicStripeLiveWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -149,11 +166,13 @@ export interface FileRoutesById {
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/financeiro': typeof AuthenticatedFinanceiroRoute
+  '/_authenticated/go-live': typeof AuthenticatedGoLiveRoute
   '/_authenticated/integracoes': typeof AuthenticatedIntegracoesRoute
   '/_authenticated/parceiros': typeof AuthenticatedParceirosRoute
   '/_authenticated/consultas/$id': typeof AuthenticatedConsultasIdRoute
   '/_authenticated/consultas/nova': typeof AuthenticatedConsultasNovaRoute
   '/_authenticated/consultas/': typeof AuthenticatedConsultasIndexRoute
+  '/api/public/stripe-live/webhook': typeof ApiPublicStripeLiveWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -167,11 +186,13 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/financeiro'
+    | '/go-live'
     | '/integracoes'
     | '/parceiros'
     | '/consultas/$id'
     | '/consultas/nova'
     | '/consultas/'
+    | '/api/public/stripe-live/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -183,11 +204,13 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/financeiro'
+    | '/go-live'
     | '/integracoes'
     | '/parceiros'
     | '/consultas/$id'
     | '/consultas/nova'
     | '/consultas'
+    | '/api/public/stripe-live/webhook'
   id:
     | '__root__'
     | '/'
@@ -200,17 +223,20 @@ export interface FileRouteTypes {
     | '/_authenticated/configuracoes'
     | '/_authenticated/dashboard'
     | '/_authenticated/financeiro'
+    | '/_authenticated/go-live'
     | '/_authenticated/integracoes'
     | '/_authenticated/parceiros'
     | '/_authenticated/consultas/$id'
     | '/_authenticated/consultas/nova'
     | '/_authenticated/consultas/'
+    | '/api/public/stripe-live/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicStripeLiveWebhookRoute: typeof ApiPublicStripeLiveWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -285,6 +311,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFinanceiroRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/go-live': {
+      id: '/_authenticated/go-live'
+      path: '/go-live'
+      fullPath: '/go-live'
+      preLoaderRoute: typeof AuthenticatedGoLiveRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/integracoes': {
       id: '/_authenticated/integracoes'
       path: '/integracoes'
@@ -320,6 +353,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConsultasNovaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/stripe-live/webhook': {
+      id: '/api/public/stripe-live/webhook'
+      path: '/api/public/stripe-live/webhook'
+      fullPath: '/api/public/stripe-live/webhook'
+      preLoaderRoute: typeof ApiPublicStripeLiveWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -331,6 +371,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedFinanceiroRoute: typeof AuthenticatedFinanceiroRoute
+  AuthenticatedGoLiveRoute: typeof AuthenticatedGoLiveRoute
   AuthenticatedIntegracoesRoute: typeof AuthenticatedIntegracoesRoute
   AuthenticatedParceirosRoute: typeof AuthenticatedParceirosRoute
   AuthenticatedConsultasIdRoute: typeof AuthenticatedConsultasIdRoute
@@ -346,6 +387,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedFinanceiroRoute: AuthenticatedFinanceiroRoute,
+  AuthenticatedGoLiveRoute: AuthenticatedGoLiveRoute,
   AuthenticatedIntegracoesRoute: AuthenticatedIntegracoesRoute,
   AuthenticatedParceirosRoute: AuthenticatedParceirosRoute,
   AuthenticatedConsultasIdRoute: AuthenticatedConsultasIdRoute,
@@ -360,6 +402,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicStripeLiveWebhookRoute: ApiPublicStripeLiveWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

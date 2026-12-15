@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouterState } 
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, BookOpen, Building2, ClipboardList, FileSearch, History, LogOut, Plug, ScrollText, Settings, Users, Wallet } from "lucide-react";
+import { BarChart3, BookOpen, Building2, ClipboardList, FileSearch, History, LogOut, Plug, Rocket, ScrollText, Settings, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe } from "@/lib/app.functions";
 import { MeContext } from "@/hooks/use-me";
@@ -32,6 +32,7 @@ const NAV: { to: string; label: string; icon: typeof BarChart3; roles: Role[] }[
   { to: "/parceiros", label: "Parceiros", icon: Building2, roles: ["admin"] },
   { to: "/financeiro", label: "Financeiro", icon: ClipboardList, roles: ["admin", "financeiro"] },
   { to: "/integracoes", label: "Integrações", icon: Plug, roles: ["admin", "financeiro"] },
+  { to: "/go-live", label: "Go-live", icon: Rocket, roles: ["admin", "financeiro"] },
   { to: "/configuracoes", label: "Configurações", icon: Settings, roles: ["admin"] },
   { to: "/auditoria", label: "Auditoria", icon: ScrollText, roles: ["admin"] },
 ];

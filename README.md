@@ -61,3 +61,6 @@ Testes de RLS com usuários reais no banco, solicitação do titular (LGPD), int
 - Sem personalização, o catálogo segue a prioridade padrão (D6, diagnósticos, SPC/Serasa…), desempate por nome e id.
 - Bloqueio no banco (`tv_catalog_order_guard`) só para novas consultas/pedidos; retentativas idempotentes e processamentos em andamento seguem normalmente.
 - Teste de banco: `scripts/db-catalog-presentation-test.sql` (rodado no CI junto das migrations na ordem de `scripts/migration-order.txt`).
+
+## Modo live (Fase 1 — vendas fechadas)
+Estrutura live separada do sandbox (`tv_live_*`, `src/lib/stripe-live*.ts`, `src/lib/live*.ts`, tela **Go-live**). As vendas reais continuam bloqueadas por confirmações obrigatórias, parada de emergência e chaves no servidor. Webhook live: `/api/public/stripe-live/webhook`. O que existe, o que falta e a ordem de abertura estão em `docs/go-live/runbook.md`; termos e privacidade em `docs/legal/` são rascunhos para revisão humana.

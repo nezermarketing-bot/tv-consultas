@@ -1,6 +1,7 @@
 # Real application order of drizzle/migrations (CI applies exactly this list and fails if a file is missing).
 # 0003_tv_catalog_presentations was numbered by the platform migration tool (its journal only lists 0000–0002)
 # but was applied after 0009, because it depends on retail_orders and the D6 functions.
+# 0004_tv_live_foundation (same numbering quirk) is the last one: it depends on the real pilot tables of 0010.
 0000_tv_consultas_core.sql
 0001_indexes_fk.sql
 0002_revoke_anon.sql
@@ -13,3 +14,4 @@
 0009_tv_d6_composite.sql
 0003_tv_catalog_presentations.sql
 0010_tv_real_supplier_pilot.sql
+0004_tv_live_foundation.sql

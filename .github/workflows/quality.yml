@@ -69,3 +69,6 @@ jobs:
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-sales-channels-test.sql
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-catalog-presentation-test.sql
           psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-real-pilot-test.sql
+          psql -h localhost -U postgres -d tv_consultas_test -X -v ON_ERROR_STOP=1 -f scripts/db-live-test.sql
+          # Last step: commits synthetic rows to prove concurrency (duplicate webhooks, balance race).
+          bash scripts/db-live-race-test.sh -h localhost -U postgres -d tv_consultas_test
