@@ -119,3 +119,21 @@ export async function listRealPilotOrders(a:Owner){
  if(error)throw Error("Histórico indisponível.");
  return z.array(order.pick({id:true,slug:true,status:true,cost_cents:true,created_at:true})).parse(data??[]);
 }
+
+// Inspect existing paid protocols only. Never retry submissions, release a lock,
+// infer a refund from aggregate balance, or expose arbitrary supplier messages.
+export async function inspectRealPilot(a:Owner,id:string){
+ const o=await load(a,id);
+ if(o.status!=="review")throw Error("Pedido não está em revisão.");
+ const rows=await components(id),provider=adapter();
+ const items=await Promise.all(rows.filter(r=>["failed","ambiguous"].includes(r.status)).map(async r=>{
+  if(!r.protocol)return {slug:r.slug,protocol:null,state:"sem_protocolo",httpStatus:null};
+  const response=await provider.getConsultation(r.protocol);
+  if(!response.ok)return {slug:r.slug,protocol:r.protocol,state:"leitura_indisponivel",httpStatus:response.status??null};
+  const c=response.data;
+  if(c.id!==r.protocol||c.teste!==false||c.produto?.slug!==r.slug)return {slug:r.slug,protocol:r.protocol,state:"identidade_nao_confirmada",httpStatus:response.status??null};
+  return {slug:r.slug,protocol:r.protocol,state:c.situacao,httpStatus:response.status??null};
+ }));
+ const balance=await provider.getBalance();
+ return {items,balanceCents:balance.ok?balance.data.saldoCentavos:null,refundConfirmed:false as const};
+}
