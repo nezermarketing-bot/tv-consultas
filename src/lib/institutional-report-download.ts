@@ -1,4 +1,5 @@
 import { buildInstitutionalPdf, type ReportInput } from "./institutional-report";
+import { prepareReportLogo } from "./report-logo";
 
 export async function downloadInstitutionalReport(report: ReportInput, logoDataUrl: string, id: string) {
   const img = new Image();
@@ -14,11 +15,9 @@ export async function downloadInstitutionalReport(report: ReportInput, logoDataU
   canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
   const ctx=canvas.getContext("2d");
   if(!ctx)throw new Error("Não foi possível preparar a logo.");
-  ctx.fillStyle="#021226";
-  ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  const jpeg=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Não foi possível preparar a imagem.")),"image/jpeg",0.96));
-  const pdf=buildInstitutionalPdf(report,{jpeg:new Uint8Array(await jpeg.arrayBuffer()),width:canvas.width,height:canvas.height});
+  const logo=prepareReportLogo(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+  const pdf=buildInstitutionalPdf(report,logo);
   const blob=new Blob([new Uint8Array(pdf)],{type:"application/pdf"});
   const url=URL.createObjectURL(blob);
   const anchor=document.createElement("a");
