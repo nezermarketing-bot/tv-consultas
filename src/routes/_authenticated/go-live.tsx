@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, CircleAlert, Copy, Lock, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
-import { getLiveReadiness, setLiveControl, setLiveGate, setLiveProduct } from "@/lib/live.functions";
+import { getLiveReadiness, getLiveOperationsSummary, setLiveControl, setLiveGate, setLiveProduct } from "@/lib/live.functions";
 import { LIVE_GATES, UNDEPLOYED_GATES, type LiveGate } from "@/lib/live-readiness";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,8 @@ function GoLive() {
         </div>
       </div>
 
+      <LiveOperations />
+
       <Card className="mt-6"><CardHeader><CardTitle className="text-base">Produtos no modo live</CardTitle><CardDescription>Um produto só pode ser vendido depois de um piloto real concluído, com custo e preço definidos. Os preços abaixo são exclusivos do modo live e não alteram o sandbox.</CardDescription></CardHeader>
         <CardContent className="space-y-4">{d.snapshot.products.map((p) => <ProductRow key={p.slug} p={p} edit={edit} busy={product.isPending} onSave={(v) => product.mutate(v)} />)}</CardContent></Card>
 
@@ -140,4 +142,22 @@ function ProductRow({ p, edit, busy, onSave }: { p: Product; edit: boolean; busy
       </>}
     </div>
   );
+}
+
+function LiveOperations() {
+  const load = useServerFn(getLiveOperationsSummary);
+  const q = useQuery({ queryKey: ["live-operations-summary"], queryFn: () => load() });
+  const d = q.data;
+  const groups = d ? [
+    {title:"Pagamentos", rows:[["Aguardando",d.payments.pending],["Confirmados sem reversão de estado",d.payments.paid],["Em revisão ou disputa",d.payments.review],["Reembolsados",d.payments.refunded],["Expirados",d.payments.expired],["Valor dos pagamentos em estado pago",brl(d.payments.paid_cents)],["Valor acumulado revertido",brl(d.payments.reversed_cents)]]},
+    {title:"Carteiras", rows:[["Carteiras reais",d.wallets.count],["Saldo total",brl(d.wallets.balance_cents)],["Reservado",brl(d.wallets.reserved_cents)],["Déficit",brl(d.wallets.deficit_cents)],["Suspensas",d.wallets.frozen]]},
+    {title:"Pedidos de varejo", rows:[["Aguardando pagamento",d.retail.awaiting_payment],["Aguardando verificação",d.retail.holder_pending],["Pagos e verificados, não concluídos",d.retail.verified_pending],["Em revisão ou disputa",d.retail.review],["Concluídos",d.retail.completed]]},
+    {title:"Fila D6 — componentes", rows:[["Pendentes",d.components.pending],["Em execução",d.components.in_flight],["Em revisão",d.components.review],["Retornos concluídos",d.components.finished]]},
+  ] : [];
+  return <Card className="mt-6"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle className="text-base">Visão operacional live</CardTitle><Button variant="outline" size="sm" disabled={q.isFetching} onClick={() => void q.refetch()}>Atualizar</Button></div><CardDescription>Indicadores exclusivos de produção, sem dados pessoais. Valores não representam repasse bancário nem receita líquida.</CardDescription></CardHeader>
+    <CardContent>
+      {q.isLoading ? <p role="status" className="text-sm text-muted-foreground">Carregando indicadores…</p> : q.isError || !d ? <p role="alert" className="text-sm text-destructive">Indicadores indisponíveis. Nenhum saldo estimado será exibido.</p> :
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{groups.map(g => <div key={g.title} className="rounded-lg border p-4"><h3 className="mb-3 font-medium">{g.title}</h3><dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-sm">{g.rows.map(([label,value]) => <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="text-right tabular-nums">{value}</dd></div>)}</dl></div>)}</div>}
+    </CardContent>
+  </Card>;
 }
