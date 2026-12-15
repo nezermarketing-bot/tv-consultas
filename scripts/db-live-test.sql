@@ -168,6 +168,17 @@ BEGIN
  PERFORM public.tv_live_gate_set(org,adm,'lgpd_review',false,NULL);
  IF NOT (SELECT kill_switch AND NOT retail_enabled AND NOT partner_enabled FROM public.tv_live_controls WHERE org_id=org) THEN RAISE EXCEPTION 'gate withdrawal did not close sales'; END IF;
 
+ -- Aggregate operations view has no personal data, does not mix organisations or sandbox money.
+ r:=public.tv_live_operations_summary(org);
+ IF (r#>>'{wallets,count}')::bigint IS DISTINCT FROM (SELECT count(*) FROM public.tv_live_wallets WHERE org_id=org)
+ OR (r#>>'{wallets,balance_cents}')::bigint IS DISTINCT FROM (SELECT coalesce(sum(balance_cents),0) FROM public.tv_live_wallets WHERE org_id=org)
+ OR (r#>>'{payments,paid_cents}')::bigint IS DISTINCT FROM (SELECT coalesce(sum(amount_cents),0) FROM public.tv_live_payments WHERE org_id=org AND status='paid')
+ OR r#>>'{components,review}' IS DISTINCT FROM '1' OR r#>>'{components,pending}' IS DISTINCT FROM '4'
+ OR r::text LIKE '%qa@example.invalid%' OR r::text LIKE '%qa-supplier-protocol%' THEN RAISE EXCEPTION 'operational summary mismatch'; END IF;
+ r:=public.tv_live_operations_summary(gen_random_uuid());
+ IF r#>>'{wallets,count}' IS DISTINCT FROM '0' OR r#>>'{payments,paid_cents}' IS DISTINCT FROM '0' OR r#>>'{components,pending}' IS DISTINCT FROM '0'
+ THEN RAISE EXCEPTION 'operational summary organization scope'; END IF;
+
  -- 9. History is immutable; nothing reachable from the browser roles; sandbox untouched.
  BEGIN DELETE FROM public.tv_live_ledger WHERE wallet_id=w1;RAISE EXCEPTION 'ledger deleted' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
  BEGIN UPDATE public.tv_live_ledger SET amount_cents=1 WHERE wallet_id=w1;RAISE EXCEPTION 'ledger edited' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
