@@ -55,6 +55,7 @@ export default {
         const {receiveStripeTestWebhook}=await import("./lib/stripe-wallet.server");
         return receiveStripeTestWebhook(request);
       }
+      if(new URL(request.url).pathname==="/api/crm-office/history"){const {receiveOfficeHistory}=await import("./lib/crm-office-history.server");return receiveOfficeHistory(request);}
       if(new URL(request.url).pathname==="/api/crm-office/overview"){const {receiveOfficeOverview}=await import("./lib/crm-office-overview.server");return receiveOfficeOverview(request);}
       if(new URL(request.url).pathname==="/api/crm-sso/exchange"){const {exchangeCrmAssertion}=await import("./lib/crm-sso.server");return exchangeCrmAssertion(request);}
       if(new URL(request.url).pathname==="/api/retail/worker"){const {runRetailWorker}=await import("./lib/retail-worker.server");return runRetailWorker(request);}
