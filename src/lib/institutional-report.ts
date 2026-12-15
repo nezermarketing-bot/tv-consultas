@@ -14,7 +14,7 @@ export interface ReportInput {
   tables: { titulo: string; colunas: string[]; linhas: ReportValue[][]; total?: ReportValue }[];
   diagnostic: ReportValue;
 }
-export interface ReportLogo { jpeg: Uint8Array; width: number; height: number }
+export type ReportLogo = {width:number;height:number} & ({jpeg:Uint8Array;rgb?:never;alpha?:never}|{rgb:Uint8Array;alpha:Uint8Array;jpeg?:never});
 const W=595, H=842, M=43, CW=W-2*M, BOTTOM=64;
 // Converted from official site's navy-ink / gold / bone OKLCH tokens.
 const NAVY="0.0066 0.0704 0.1485", GOLD="0.7848 0.6528 0.3836", INK="0.09 0.14 0.21";
@@ -107,7 +107,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   }
   function bodyPage(){
     p=[];pages.push(p);rect(0,0,W,H,PAPER);
-    rect(0,0,W,74,NAVY);image(M,4,162,64);
+    rect(0,0,W,74,NAVY);image(M,12,134,48);
     right("RELATÓRIO DE CONSULTA",W-M,19,9,"F2",WHITE);
     right(r.document,W-M,36,9,"F1","0.82 0.86 0.90");
     rect(0,74,W,2,GOLD);y=99;
@@ -488,8 +488,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   for(let i=0;i<6;i++)segment(W-125+i*21,0,W-125+i*21,H,"0.09 0.18 0.26",0.5);
   segment(W-124,0,W-124,H,GOLD,1);
   for(let i=0;i<4;i++){segment(W-124,510+i*46,W,405+i*46,"0.23 0.30 0.37",0.6);}
-  // O logotipo tem fundo marinho na conversão JPEG; mantém área uniforme.
-  image(M,24,330,128);
+  // Logotipo em resolução nativa, com transparência quando disponível.
+  image(M,42,205,65);
   const coverW=CW-84;
   text(productFamily(r.product),M,185,9,"F2",GOLD);
   rect(M,211,54,3,GOLD);
@@ -550,8 +550,13 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /"+"Helvetica-Bold"+" /Encoding /WinAnsiEncoding >>");
-  objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+logo.jpeg.length+" >>\nstream\n"),logo.jpeg,enc.encode("\nendstream")]));
+  const maskId=7+pages.length*2;
+  const pixels=logo.rgb??logo.jpeg;
+  if(!pixels)throw Error("Logo inválida.");
+  if(logo.rgb&&(logo.rgb.length!==logo.width*logo.height*3||logo.alpha.length!==logo.width*logo.height))throw Error("Dimensões da logo inválidas.");
+  objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 "+(logo.rgb?"/SMask "+maskId+" 0 R ":"/Filter /DCTDecode ")+"/Length "+pixels.length+" >>\nstream\n"),pixels,enc.encode("\nendstream")]));
   pages.forEach((page,i)=>{const id=7+i*2;put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents "+(id+1)+" 0 R >>");const stream=page.join("\n");put("<< /Length "+enc.encode(stream).length+" >>\nstream\n"+stream+"\nendstream");});
+  if(logo.alpha)objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceGray /BitsPerComponent 8 /Length "+logo.alpha.length+" >>\nstream\n"),logo.alpha,enc.encode("\nendstream")]));
   const parts=[enc.encode("%PDF-1.4\n")];let offset=parts[0]!.length;const offsets=[0];
   objects.forEach((obj,i)=>{offsets.push(offset);const bytes=join([enc.encode((i+1)+" 0 obj\n"),obj,enc.encode("\nendobj\n")]);parts.push(bytes);offset+=bytes.length;});
   parts.push(enc.encode("xref\n0 "+offsets.length+"\n0000000000 65535 f \n"+offsets.slice(1).map(x=>String(x).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+offset+"\n%%EOF\n"));
