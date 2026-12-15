@@ -28,13 +28,13 @@ describe("CRM native office read-only endpoint",()=>{
   expect(readProductionPreflight).not.toHaveBeenCalled();
  });
  it("rejects wrong HTTP method and host",async()=>{
-  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  const token=await signBridge({...freshClaim("crm","consultas","office-overview",actor,org),officeAccess:"staff"});
   expect((await receiveOfficeOverview(request(token,"GET"))).status).toBe(405);
   expect((await receiveOfficeOverview(request(token,"POST","https://example.invalid/api/crm-office/overview"))).status).toBe(403);
   expect(readProductionPreflight).not.toHaveBeenCalled();
  });
  it("returns only catalog and balance, not supplier credentials or execution access",async()=>{
-  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  const token=await signBridge({...freshClaim("crm","consultas","office-overview",actor,org),officeAccess:"staff"});
   const r=await receiveOfficeOverview(request(token));
   expect(r.status).toBe(200);
   expect(r.headers.get("cache-control")).toBe("no-store");
@@ -48,14 +48,14 @@ describe("CRM native office read-only endpoint",()=>{
  });
  it("disables purchases when migration is absent",async()=>{
   vi.mocked(officeReviewExposure).mockRejectedValueOnce(Error("missing migration"));
-  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  const token=await signBridge({...freshClaim("crm","consultas","office-overview",actor,org),officeAccess:"staff"});
   const data=await (await receiveOfficeOverview(request(token))).json();
   expect(data.executionEnabled).toBe(false);
   expect(data.products.every((p:{sufficientBalance:boolean})=>!p.sufficientBalance)).toBe(true);
  });
  it("fails closed when the provider does not return a confirmed balance",async()=>{
   vi.mocked(readProductionPreflight).mockResolvedValueOnce({ok:false,keyStatus:"configurada",reason:"provider_read",catalogStatus:503,balanceStatus:503});
-  const token=await signBridge(freshClaim("crm","consultas","office-overview",actor,org));
+  const token=await signBridge({...freshClaim("crm","consultas","office-overview",actor,org),officeAccess:"staff"});
   const r=await receiveOfficeOverview(request(token));
   expect(r.status).toBe(503);
   expect(await r.json()).toEqual({ok:false});

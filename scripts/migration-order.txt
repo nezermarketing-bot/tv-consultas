@@ -16,3 +16,4 @@
 0010_tv_real_supplier_pilot.sql
 0004_tv_live_foundation.sql
 0012_tv_office_consultations.sql
+0013_tv_crm_office_team.sql

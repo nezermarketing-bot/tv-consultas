@@ -34,4 +34,21 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.integration_settings WHERE production_enabled OR active_environment<>'test') THEN RAISE EXCEPTION 'global production unlocked';END IF;
  RAISE NOTICE 'Real supplier pilot DB guards passed; no provider calls.';
 END $test$;
+-- Shared master fixture: independently authorized CRM operators must not adopt one another's attempts.
+DO $team$
+DECLARE org uuid:='507f0db1-74a3-4177-a64a-763fa695bc48'; master uuid:='3430b12d-19fb-4094-9d58-7611d7b384b4'; staff1 uuid:=gen_random_uuid();staff2 uuid:=gen_random_uuid();a uuid:=gen_random_uuid();o uuid;items jsonb:='[{"slug":"quod","cost":210}]';
+BEGIN
+ UPDATE public.orgs SET slug='tvbancario-qa-original' WHERE slug='tvbancario';
+ INSERT INTO public.orgs(id,name,slug) VALUES(org,'QA master','tvbancario');
+ INSERT INTO public.memberships(org_id,user_id,role) VALUES(org,master,'admin');
+ o:=public.tv_office_begin_for_crm(org,master,staff1,a,'quod','00000000004','***.000.004-**','cpf','QA authorized',210,items);
+ IF NOT EXISTS(SELECT 1 FROM public.tv_real_pilot_orders WHERE id=o AND actor_id=master AND crm_actor_id=staff1) THEN RAISE EXCEPTION 'Wrong master or CRM owner';END IF;
+ IF public.tv_office_begin_for_crm(org,master,staff1,a,'quod','00000000004','***.000.004-**','cpf','QA authorized',210,items)<>o THEN RAISE EXCEPTION 'Duplicate attempt';END IF;
+ BEGIN
+  PERFORM public.tv_office_begin_for_crm(org,master,staff2,a,'quod','00000000004','***.000.004-**','cpf','QA authorized',210,items);
+  RAISE EXCEPTION 'Other operator adopted attempt' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN NULL;END;
+ IF has_function_privilege('authenticated','public.tv_office_begin_for_crm(uuid,uuid,uuid,uuid,text,text,text,text,text,integer,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Operator RPC privilege leak';END IF;
+END $team$;
 ROLLBACK;
+
