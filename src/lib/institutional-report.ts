@@ -26,8 +26,9 @@ function literal(s: string) {
     return n<127 && n>=32 && ![40,41,92].includes(n)?String.fromCharCode(n):"\\"+n.toString(8).padStart(3,"0");
   }).join("");
 }
+function visible(v:unknown):boolean { return v!==null&&v!==undefined&&!(typeof v==="string"&&/^(?:\s*|[-—]+|n[aã]o informad[oa]|valor n[aã]o informado|n[aã]o dispon[ií]vel|n[aã]o apurado|nao_apurado|nao_incluido|n\/a)$/i.test(v.trim())); }
 function plain(v: unknown): string {
-  return v==null?"Não informado":typeof v==="object"?JSON.stringify(v):String(v);
+  return !visible(v)?" ":typeof v==="object"?JSON.stringify(v):String(v);
 }
 // Estimativas conservadoras para as fontes PDF padrão: medição por glifo, não por número de caracteres.
 function measure(s:string,size:number,font="F1"){
@@ -144,12 +145,28 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     ls.forEach((t,i)=>text(t,M+48,y+i*26,22,"F3",INK));y+=Math.max(32,ls.length*26)+13;
   }
   function pair(k:string,v:unknown){
+    if(!visible(v))return;
     const value=plain(v),labelLines=wrap(k,9,CW,"F2");
     ensure(24+Math.min(labelLines.length,3)*12);
     line(k,9,"F2",MUTED);line(value,11,"F1",INK);y+=6;
   }
   type Metric={label:string;value:unknown;tone?:string | undefined};
+  const explanations:Record<string,string>={
+    "negativacoes":"Registros de débitos em atraso.",
+    "valor negativado":"Valor dos débitos registrados nesta consulta.",
+    "protestos":"Títulos registrados em cartório por falta de pagamento.",
+    "cheques sem fundo":"Cheques devolvidos registrados na base.",
+    "cheques sem fundo (bacen)":"Cheques devolvidos registrados na base.",
+    "acoes civeis":"Processos cíveis identificados na consulta.",
+    "dividas inscritas":"Registros de débitos junto ao setor público.",
+    "valor consolidado":"Valor consolidado informado nesta base.",
+    "renda presumida":"Estimativa informada; não equivale a renda comprovada.",
+    "consultas recentes":"Consultas registradas no período informado."
+  };
+  const explanation=(label:string)=>explanations[label.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase()];
+
   function metricGrid(metrics:Metric[],compact=false){
+    metrics=metrics.filter(m=>visible(m.value));
     const gap=12,w=(CW-gap)/2,pad=12;
     for(let i=0;i<metrics.length;i+=2){
       const group=metrics.slice(i,i+2);
@@ -157,7 +174,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
         const size=(rating||d6)?(compact?13:16):(compact?11:15), step=(rating||d6)?(compact?17:20):(compact?15:19);
         const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
         const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
-        return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
+        const desc=explanation(c.label);const notes=desc?wrap(desc,9,w-2*pad):[];
+        return {c,lbl,val,t,size,step,notes,h:24+lbl.length*12+val.length*step+(t?16:0)+notes.length*12};
       });
       // Conteúdo excepcionalmente longo não é cortado nem reduzido a fonte ilegível.
       if(info.some(x=>x.h>225)){
@@ -166,18 +184,64 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       }
       const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
       info.forEach((a,j)=>{
-        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);if(rating||d6)rect(x,y,w,3,a.t?.ink??GOLD);else rect(x,y,3,h,a.t?.ink??GOLD);
+        const x=M+j*(w+gap);rounded(x,y,w,h,a.t?.fill??WHITE,a.t?.ink??BORDER,7);rect(x+7,y+10,3,h-20,a.t?.ink??GOLD);
         a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
         const vtop=y+14+a.lbl.length*12;
-        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
+        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",a.t?.ink??INK));
         if(a.t)text(a.t.label,x+pad,vtop+a.val.length*a.step+2,9,"F2",a.t.ink);
+        a.notes.forEach((n,k)=>text(n,x+pad,vtop+a.val.length*a.step+(a.t?18:2)+k*12,9,"F1",MUTED));
       });
       y+=h+gap;
     }
   }
+
+  function rounded(x:number,t:number,w:number,h:number,fill:string,stroke=BORDER,rad=8){
+    const a=H-t,b=a-h,k=rad*.55228475;
+    p.push(fill+" rg "+stroke+" RG 0.65 w "+(x+rad)+" "+a+" m "+(x+w-rad)+" "+a+" l "+(x+w-rad+k)+" "+a+" "+(x+w)+" "+(a-rad+k)+" "+(x+w)+" "+(a-rad)+" c "+(x+w)+" "+(b+rad)+" l "+(x+w)+" "+(b+rad-k)+" "+(x+w-rad+k)+" "+b+" "+(x+w-rad)+" "+b+" c "+(x+rad)+" "+b+" l "+(x+rad-k)+" "+b+" "+x+" "+(b+rad-k)+" "+x+" "+(b+rad)+" c "+x+" "+(a-rad)+" l "+x+" "+(a-rad+k)+" "+(x+rad-k)+" "+a+" "+(x+rad)+" "+a+" c h B");
+  }
+  function scoreModel(v:ReportValue){
+    const o=v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+    const val=o?.["valor"]??(typeof v==="number"||typeof v==="string"?v:null);
+    const max=o?.["maximo"]??o?.["max"];
+    const min=o?.["minimo"]??o?.["min"]??0;
+    const n=(x:unknown)=>typeof x==="number"&&Number.isFinite(x)?x:typeof x==="string"&&/^\d+(?:[.,]\d+)?$/.test(x.trim())?Number(x.replace(",",".")):null;
+    const a=n(val),b=n(max),c=n(min);
+    return {value:visible(val)&&typeof val!=="object"?String(val):null,max:b,min:c,ratio:a!==null&&b!==null&&c!==null&&b>c&&a>=c&&a<=b?(a-c)/(b-c):null,range:typeof o?.["faixa"]==="string"?o["faixa"]:null};
+  }
+  function scoreCards(entries:{label:string;score:ReportValue}[]){
+    const models=entries.map(e=>({...e,...scoreModel(e.score)})).filter(e=>e.value!==null);
+    if(!models.length)return;
+    const gap=12,w=(CW-gap)/2;
+    for(let i=0;i<models.length;i+=2){
+      const row=models.slice(i,i+2),gauged=row.some(m=>m.ratio!==null),h=gauged?138:77;ensure(h+gap);
+      row.forEach((m,j)=>{
+        const x=M+j*(w+gap),cx=x+w/2,cy=y+77;
+        rounded(x,y,w,h,WHITE,BORDER,9);
+        text(m.label,x+13,y+10,10,"F2",MUTED);
+        if(m.ratio!==null){
+          const R=52;
+          // Neutral position scale: color never implies a risk category without source evidence.
+          for(let k=0;k<48;k++){
+            const a=Math.PI-(k/48)*Math.PI,b=Math.PI-((k+1)/48)*Math.PI;
+            segment(cx+R*Math.cos(a),cy-R*Math.sin(a),cx+R*Math.cos(b),cy-R*Math.sin(b),k/48<m.ratio?GOLD:BORDER,9);
+          }
+          const a=Math.PI*(1-m.ratio);
+          segment(cx,cy,cx+42*Math.cos(a),cy-42*Math.sin(a),NAVY,2.5);
+          text(String(m.min),cx-57,cy+8,8,"F1",MUTED);right(String(m.max),cx+57,cy+8,8,"F1",MUTED);
+        }
+        const v=m.value!,shown=v.length<=18?v:"Ver detalhes";
+        text(shown,cx-measure(shown,23,"F2")/2,y+(gauged?94:28),23,"F2",NAVY);
+        if(m.range&&m.range.length<40)text(m.range,cx-measure(m.range,9,"F1")/2,y+(gauged?122:55),9,"F1",MUTED);
+      });y+=h+gap;
+      for(const m of row){
+        if(m.value&&m.value.length>18)pair(m.label,m.value);
+        if(m.range&&m.range.length>=40)pair("Faixa informada",m.range);
+      }
+    }
+  }
   function verdict(){
     const v=r.verdict,t=toneFor(v?.tom);
-    const heading=v?.titulo??(r.status==="no_records"?"Nada consta na consulta":"Conclusão não informada");
+    const heading=v?.titulo??(r.status==="no_records"?"Nada consta na consulta":"Resultado da consulta");
     const details=v?.texto??"";
     const title=wrap(heading,22,CW-32,"F3"),desc=wrap(details,11,CW-32);
     const h=55+title.length*27+desc.length*16;
@@ -190,6 +254,10 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     y+=h+13;
   }
   function table(t:ReportInput["tables"][number]){
+    if(!t.linhas.some(row=>row.some(visible)))return;
+    // Empty columns are omitted; blank cells do not imply zero or absence of a record.
+    const indices=Array.from({length:Math.max(t.colunas.length,...t.linhas.map(row=>row.length))},(_,i)=>i).filter(i=>t.linhas.some(row=>visible(row[i])));
+    t={...t,colunas:indices.map(i=>t.colunas[i]??"Campo "+(i+1)),linhas:t.linhas.filter(row=>row.some(visible)).map(row=>indices.map(i=>row[i]??null))};
     const n=Math.max(t.colunas.length,...t.linhas.map(row=>row.length),1);
     const cols=Array.from({length:n},(_,i)=>t.colunas[i]??"Campo "+(i+1));
     const numeric=cols.map(s=>/valor|total|saldo|quantia|montante|score|limite|parcela/i.test(s));
@@ -197,7 +265,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const sum=weights.reduce((a,b)=>a+b,0),widths=weights.map(w=>CW*w/sum);
     const headingLines=cols.map((s,i)=>wrap(s,9,widths[i]!-14,"F2"));
     ensure(93);line(t.titulo,15,"F3");line(t.linhas.length+" registro(s) informado(s)",9,"F1",MUTED);
-    if(t.total!=null)pair("Total informado",t.total);
+    if(visible(t.total))pair("Total informado",t.total);
     if(!t.linhas.length){line("Nenhum registro informado nesta tabela.",10,"F1",MUTED);y+=12;return;}
     if(n>5||headingLines.some(ls=>ls.length>4)){
       for(const [i,row] of t.linhas.entries()){
@@ -240,39 +308,10 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
   // Editorial treatment for the composite. Never sum overlapping records or infer a risk score.
 
-  function d6Map(bases:BaseReport[]){
-    section("Mapa das seis bases");
-    ensure(354);
-    const cx=W/2,cy=y+171;
-    const circle=(x:number,top:number,rad:number,fill:string,stroke:string,w=1)=>{
-      const k=rad*0.55228475,yy=H-top;
-      p.push(fill+" rg "+stroke+" RG "+w+" w "+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c B");
-    };
-    const center=(v:string,x:number,t:number,size:number,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
-    rect(M,y,CW,346,NAVY);outline(M,y,CW,346,GOLD);
-    circle(cx,cy,110,NAVY,"0.22 0.31 0.40",0.8);
-    const nodes=[{name:"SERASA",key:"SPC/Serasa",group:true},{name:"SPC",key:"SPC/Serasa",group:true},{name:"BOA VISTA",key:"SCPC / Boa Vista",group:false},{name:"QUOD",key:"QUOD",group:false},{name:"CENPROT",key:"CENPROT",group:false},{name:"CADIN",key:"CADIN",group:false}];
-    const points=nodes.map((n,i)=>({n,x:cx+112*Math.sin(i*Math.PI/3),t:cy-112*Math.cos(i*Math.PI/3)}));
-    for(const pt of points)segment(cx,cy,pt.x,pt.t,"0.32 0.41 0.50",0.7);
-    const first=points[0]!,second=points[1]!;
-    segment(first.x,first.t,second.x,second.t,GOLD,1.4);
-    circle(cx,cy,50,NAVY,GOLD,1.6);
-    center("D6",cx,cy-27,34,"F2",GOLD);
-    center("INTELLIGENCE",cx,cy+14,8,"F2",WHITE);
-    for(const pt of points){
-      const b=bases.find(a=>a.name===pt.n.key),c=b?.informed?GOLD:"0.49 0.57 0.65";
-      circle(pt.x,pt.t,36,BLUE,c,1.2);
-      center(pt.n.name,pt.x,pt.t-10,9,"F2",WHITE);
-      center(pt.n.group?"Combinado":b?.informed?"Informado":"Sem retorno",pt.x,pt.t+4,7.4,"F1","0.82 0.86 0.90");
-    }
-    center("SPC + Serasa: um retorno combinado, sem duplicação de valores.",cx,y+327,9,"F1","0.82 0.86 0.90");
-    y+=360;
-    bodyPage();
-  }
   function composite(bases:BaseReport[]){
     const cov=coverage(bases);
     const green=TONES['positivo']!,red=TONES['negativo']!,amber=TONES['alerta']!,neutral=TONES['neutro']!;
-    const toneText=(b:BaseReport)=>!b.informed?"Não informado":b.tone==="negativo"?"Desfavorável":b.tone==="positivo"?"Favorável":b.tone==="alerta"?"Atenção":"Informativo";
+    const toneText=(b:BaseReport)=>!b.informed?"Sem retorno":b.tone==="negativo"?"Desfavorável":b.tone==="positivo"?"Favorável":b.tone==="alerta"?"Atenção":"Informativo";
     const label=(str:string)=>str.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
     function fieldTree(v:ReportValue,path:string[]=[]){
       if(v==null)return;
@@ -280,92 +319,94 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       if(typeof v==="object"){for(const [k,item] of Object.entries(v))if(item!=null)fieldTree(item,[...path,label(k)]);return;}
       pair(path.join(" · ")||"Informação complementar",v);
     }
-    function editorialNote(title:string,desc:string,t=neutral){
-      const ls=wrap(desc,10,CW-28),h=37+ls.length*14;
-      if(h>200){line(title,11,"F2",t.ink);line(desc,10);return;}
-      ensure(h+12);rect(M,y,CW,h,t.fill);rect(M,y,3,h,t.ink);
-      text(title,M+13,y+10,10,"F2",t.ink);
-      ls.forEach((v,i)=>text(v,M+13,y+26+i*14,10,"F1",INK));y+=h+12;
-    }
     function kpi(label:string,value:string,sub:string,x:number,w:number,color:string){
-      rect(x,y,w,78,NAVY);rect(x,y,w,3,color);
+      rounded(x,y,w,65,NAVY,color,7);
       text(label,x+12,y+11,9,"F2","0.78 0.82 0.87");
-      text(value,x+12,y+25,27,"F3",WHITE);
-      text(sub,x+12,y+60,8,"F1","0.82 0.86 0.90");
+      text(value,x+12,y+22,24,"F3",WHITE);
+      text(sub,x+12,y+50,8,"F1","0.82 0.86 0.90");
     }
-    if(d6)d6Map(bases);
     section("Resumo executivo");
-    const headline=cov.negative>0?"Resultados desfavoráveis informados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
-    const head=wrap(headline,24,CW-30,"F3"),heroH=49+head.length*28;
+    const headline=cov.negative>0?"Pontos de atenção identificados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
+    const head=wrap(headline,20,CW-30,"F3"),heroH=36+head.length*24;
     ensure(heroH+10);rect(M,y,CW,heroH,NAVY);rect(M,y,4,heroH,GOLD);
     text(d6?"PANORAMA EXECUTIVO  /  D6":"PANORAMA EXECUTIVO  /  CINCO BASES",M+15,y+12,9,"F2",GOLD);
-    head.forEach((l,i)=>text(l,M+15,y+30+i*28,24,"F3",WHITE));y+=heroH+12;
+    head.forEach((l,i)=>text(l,M+15,y+27+i*24,20,"F3",WHITE));y+=heroH+12;
     const kw=(CW-20)/3;
     kpi(d6?"CONSULTAS COM RETORNO":"BASES COM RETORNO",cov.informed+"/5",d6?"Cinco consultas / 6 bases":"Cobertura do relatório",M,kw,GOLD);
     kpi("DESFAVORÁVEIS",String(cov.negative),d6?"Consultas com restrições":"Bases com restrições",M+kw+10,kw,red.ink);
-    kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=94;
-    line("Matriz de resultados",15,"F3");y+=4;
-    rect(M,y,CW,25,NAVY);text(d6?"CONSULTA / BASE":"BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
-    text("PENDÊNCIAS / VALOR INFORMADO",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
+    kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=77;
+    if(d6)line("Mapa das seis bases • SPC + Serasa: um retorno combinado",10,"F2",MUTED);
+    scoreCards(bases.map(b=>({label:"Score • "+b.name,score:b.score})));
+    if(bases.some(b=>scoreModel(b.score).value!==null))line("Scores individuais das consultas. Não representam uma média do diagnóstico.",9,"F1",MUTED);
+    line("Matriz de resultados",15,"F3");y+=4;ensure(70);
+    const matrixHeader=()=>{
+      rect(M,y,CW,25,NAVY);text(d6?"CONSULTA / BASE":"BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
+      text("RESULTADO PRINCIPAL",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
+    };
+    matrixHeader();
     for(const [i,b] of bases.entries()){
-      const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2"),pending=b.indicators.find(i=>i.rotulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="pendencias financeiras");
-      const rawVals=wrap(pending?.valor??"Não informado",10,203,"F2");
-      const vals=rawVals.length>2?["Consultar análise individual"]:rawVals,h=Math.max(45,17+Math.max(name.length,vals.length)*14);
-      ensure(h);rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
+      const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2");
+      const rawVals=wrap(b.informed&&visible(b.summary)?b.summary:"Sem retorno",10,203,"F2");
+      const vals=rawVals.length>2?["Consultar análise individual"]:rawVals;
+      const amount=b.indicators.find(k=>/^(valor negativado|valor consolidado)$/i.test(k.rotulo.trim())&&/^R\$\s*[\d.,]+$/.test(k.valor.trim()));
+      const detail=amount?wrap(amount.rotulo+": "+amount.valor,8.5,203):[];
+      const h=Math.max(37,17+Math.max(name.length*14,vals.length*14+detail.length*12));
+      if(y+h>bottom){bodyPage();line("Matriz de resultados — continuação",12,"F2");matrixHeader();}
+      rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
       name.forEach((v,j)=>text(v,M+10,y+9+j*14,11,"F2",INK));
       vals.forEach((v,j)=>text(v,M+182,y+9+j*14,10,"F2",INK));
-      text(toneText(b),M+397,y+11,8.5,"F2",t.ink);rule(M,y+h,CW);y+=h;
+      detail.forEach((v,j)=>text(v,M+182,y+9+vals.length*14+j*12,8.5,"F1",MUTED));
+      rounded(M+390,y+8,115,22,t.fill,t.ink,5);text(b.informed?toneText(b):"Sem retorno",M+397,y+11,8.5,"F2",t.ink);rule(M,y+h,CW);y+=h;
     }
     y+=12;
     line("Uma mesma dívida pode constar em diferentes bases; os valores não são somados.",9,"F1",MUTED);
-    bodyPage();section("Painel analítico");
-    line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");
+    section("Painel analítico");
+    if(cov.amounts)line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");
     const max=Math.max(0,...bases.map(b=>b.cents??0));
     if(cov.amounts){
-      const chartH=5*45+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
+      const comparable=bases.filter(b=>b.cents!==null);const chartH=comparable.length*38+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
       const top=y+13,x=M+145,barW=CW-265;
-      for(const [i,b] of bases.entries()){
-        const yy=top+i*45,t=toneFor(b.tone);
+      for(const [i,b] of comparable.entries()){
+        const yy=top+i*38,t=toneFor(b.tone);
         text(b.name,M+12,yy+5,10,"F2",INK);rect(x,yy+8,barW,12,SOFT);
         if(b.cents!==null&&max>0&&b.cents>0)rect(x,yy+8,barW*b.cents/max,12,t.ink);
-        if(b.cents===null)text("Não informado",x+4,yy+8,8,"F1",MUTED);
-        else right(brl(b.cents),M+CW-12,yy+5,10,"F2",INK);
+        if(b.cents!==null)right(brl(b.cents),M+CW-12,yy+5,10,"F2",INK);
         rule(M+12,yy+33,CW-24);
       }
       text("Escala proporcional ao maior valor informado; não representa o total de dívidas.",M+12,y+chartH-17,8,"F1",MUTED);y+=chartH+15;
-    }else editorialNote("Comparativo indisponível","As consultas não retornaram valores em formato comparável. Consulte os indicadores individuais.");
+    }
     line(d6?"Distribuição dos cinco retornos":"Distribuição dos resultados por base",15,"F3");
     const groups=[{n:cov.negative,name:"Desfavoráveis",color:red.ink},{n:cov.positive,name:"Favoráveis",color:green.ink},{n:cov.attention,name:"Atenção",color:amber.ink},{n:5-cov.negative-cov.positive-cov.attention,name:"Outros / não informados",color:MUTED}];
     ensure(75);let gx=M;for(const g of groups){if(g.n){rect(gx,y,CW*g.n/5,22,g.color);gx+=CW*g.n/5;}}
     y+=31;
-    for(const [i,g] of groups.entries()){
+    for(const [i,g] of groups.filter(g=>g.n>0).entries()){
       const x=M+(i%2)*(CW/2),yy=y+Math.floor(i/2)*21;rect(x,yy+3,8,8,g.color);text(g.name+": "+g.n,x+14,yy,10,"F2",INK);
     }
     y+=52;
     line("Distribuição por consulta, sem classificação de risco própria.",9,"F1",MUTED);
-    bodyPage();section(d6?"Análise individual por consulta":"Análise individual por base");
+    section(d6?"Análise individual por consulta":"Análise individual por base",180);
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),heading=wrap(b.name,17,CW-70,"F3"),h=34+heading.length*21;
-      ensure(h+100);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
+      ensure(h+155);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
       text(String(i+1).padStart(2,"0"),M+12,y+12,12,"F2",GOLD);
       heading.forEach((v,j)=>text(v,M+44,y+8+j*21,17,"F3",WHITE));
       text("RESULTADO  /  "+toneText(b).toUpperCase(),M+44,y+h-17,8,"F2",GOLD);y+=h+10;
-      line(b.summary,12,"F2",t.ink);
+      if(b.informed)line(b.summary,12,"F2",t.ink);else line("Sem retorno confirmado nesta consulta.",10,"F1",MUTED);
       if(b.verdictText)line(b.verdictText,10,"F1",INK);
       if(b.indicators.length)metricGrid(b.indicators.map(a=>({label:a.rotulo,value:a.valor,tone:a.tom})),true);
-      else line("Indicadores específicos não informados.",10,"F1",MUTED);
-      if(b.score!=null){line("Score informado pela consulta",12,"F2");fieldTree(b.score);}
+      if(b.score!=null&&typeof b.score==="object"){const sv=b.score;if(!Array.isArray(sv)){const rest=Object.fromEntries(Object.entries(sv).filter(([k])=>!["valor","maximo","max","minimo","min","faixa"].includes(k)));if(Object.keys(rest).length){line("Detalhes do score",12,"F2");fieldTree(rest);}}}
       if(b.tables.length){for(const t of b.tables)table(t);}
-      else line("Registros individualizados não disponibilizados neste retorno.",9,"F1",MUTED);
+
       if(b.diagnostic!=null){line("Informações complementares",12,"F2");fieldTree(b.diagnostic);}
       y+=8;rule(M,y,CW);y+=13;
     }
     const extraIndicators=r.indicators.filter(i=>!bases.some(b=>i.rotulo===b.name||i.rotulo.startsWith(b.name+" — ")));
     const extraTables=r.tables.filter(t=>!bases.some(b=>t.titulo.startsWith(b.name+" — ")));
     if(extraIndicators.length||extraTables.length){section("Informações adicionais");if(extraIndicators.length)metricGrid(extraIndicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);for(const t of extraTables)table(t);}
-    bodyPage();section("Identificação e rastreabilidade");
-    const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data da consulta",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol],["Produto",r.product]] as const;
+    section("Identificação e rastreabilidade");
+    const identity=[["Titular",r.titular??""],["Documento",r.document],["Data da consulta",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol],["Produto",r.product]] as const;
     for(const [k,v] of identity){
+      if(!visible(v))continue;
       const ls=wrap(v,10,CW-145,"F1"),h=Math.max(22,10+ls.length*13);ensure(h+1);rect(M,y,CW,h,WHITE);text(k,M+9,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+135,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;
     }
     section("Orientações para conferência");
@@ -380,67 +421,17 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
 
 
   function ratingDashboard(){
-    const m=ratingModel(r),teal="0.035 0.43 0.39",cyan="0.08 0.38 0.62",light="0.90 0.93 0.96";
-    const circle=(x:number,t:number,rad:number,fill:string,stroke?:string,w=1)=>{
-      const k=rad*0.55228475,yy=H-t;
-      p.push(fill+" rg "+(stroke?stroke+" RG "+w+" w ":"")+(x+rad)+" "+yy+" m "+(x+rad)+" "+(yy+k)+" "+(x+k)+" "+(yy+rad)+" "+x+" "+(yy+rad)+" c "+(x-k)+" "+(yy+rad)+" "+(x-rad)+" "+(yy+k)+" "+(x-rad)+" "+yy+" c "+(x-rad)+" "+(yy-k)+" "+(x-k)+" "+(yy-rad)+" "+x+" "+(yy-rad)+" c "+(x+k)+" "+(yy-rad)+" "+(x+rad)+" "+(yy-k)+" "+(x+rad)+" "+yy+" c "+(stroke?"B":"f"));
-    };
-    const center=(v:string,x:number,t:number,size=10,font="F2",color=INK)=>text(v,x-measure(v,size,font)/2,t,size,font,color);
-    section("Mapa do crédito");
-    line("Quatro dimensões de leitura do relatório. A roda mostra a disponibilidade de informações, não uma fórmula de aprovação.",10,"F1",MUTED);
-    ensure(338);
-    const mapY=y+5,cx=W/2,cy=mapY+158;
-    rect(M,y,CW,324,WHITE);outline(M,y,CW,324);
-    const coords=[[cx,cy-105],[cx+125,cy],[cx,cy+105],[cx-125,cy]] as const;
-    const items=[
-      {title:"BUREAUS",detail:"Restrições",has:m.groups[0]!.items.length>0},
-      {title:"BACEN / SCR",detail:"Carteira de crédito",has:m.groups[1]!.items.length>0},
-      {title:"RATING",detail:"Classe ou score",has:!!m.classLabel||m.score!==null},
-      {title:"RESULTADO",detail:"Conclusão informada",has:!!r.verdict},
-    ];
-    circle(cx,cy,92,WHITE,light,8);
-    for(let i=0;i<48;i++){
-      const a=i*Math.PI/24;segment(cx+99*Math.cos(a),cy+99*Math.sin(a),cx+103*Math.cos(a),cy+103*Math.sin(a),i%12===0?GOLD:BORDER,0.8);
-    }
-    circle(cx,cy,67,NAVY,GOLD,1.6);circle(cx,cy,60,NAVY,"0.18 0.29 0.39",0.65);
-    center("RATING",cx,cy-39,9,"F2",GOLD);
-    center(m.classLabel??"—",cx,cy-21,37,"F2",WHITE);
-    center(m.classLabel?"CLASSE INFORMADA":"SEM CLASSE",cx,cy+27,8,"F2","0.82 0.86 0.90");
-    for(const [i,c] of coords.entries()){
-      const item=items[i]!,color=item.has?teal:MUTED;
-      circle(c[0],c[1],15,WHITE,color,1.7);center(String(i+1),c[0],c[1]-7,12,"F2",color);
-      const xx=i===1?cx+166:i===3?cx-166:cx,tt=i===0?cy-151:i===2?cy+124:cy+20;
-      center(item.title,xx,tt,9,"F2",INK);
-      center(item.has?"Informado":"Não informado",xx,tt+13,8,"F1",color);
-    }
-    y+=338;
-    line("Mapa de informação • quatro dimensões",9,"F2",MUTED);
-    const tw=(CW-12)/2;
-    ensure(84);
-    for(const [i,k] of [{label:"CLASSE DE RATING",value:m.classLabel??"Não informada",color:GOLD},{label:"SCORE INFORMADO",value:m.score??"Não informado",color:cyan}].entries()){
-      const x=M+i*(tw+12),lines=wrap(k.value,18,tw-24,"F2");
-      rect(x,y,tw,74,NAVY);rect(x,y,tw,3,k.color);
-      text(k.label,x+12,y+13,9,"F2",GOLD);
-      lines.slice(0,2).forEach((l,j)=>text(l,x+12,y+30+j*19,18,"F2",WHITE));
-    }
-    y+=87;
-    if(m.score!==null||r.indicators.length||r.tables.length||r.diagnostic!=null)bodyPage();
+    const m=ratingModel(r);
     section("Resumo executivo");
     verdict();
-    if(m.score!==null){
-      const scale=m.fraction;
-      ensure(83);rect(M,y,CW,68,WHITE);outline(M,y,CW,68);
-      text("SCORE INFORMADO",M+12,y+9,9,"F2",MUTED);
-      const shown=m.limit!==null&&scale!==null&&!m.score.includes("/")?m.score+" / "+m.limit:m.score;
-      const short=shown.length<=14?shown:"Ver detalhes";
-      text(short,M+12,y+25,21,"F2",INK);
-      if(scale!==null){
-        const x=M+170,w=CW-190;rect(x,y+24,w,10,light);if(scale>0)rect(x,y+24,w*scale,10,cyan);
-        text("Posição na escala informada",x,y+40,9,"F1",MUTED);
-      }else text("Escala não confirmada; sem indicador proporcional.",M+170,y+30,9,"F1",MUTED);
-      y+=81;
-      if(m.score.length>14)pair("Score informado",m.score);
+    if(m.classLabel){
+      ensure(85);rounded(M,y,CW,71,NAVY,GOLD,9);
+      text("CLASSE DE RATING INFORMADA",M+16,y+12,10,"F2",GOLD);
+      text(m.classLabel,M+16,y+30,26,"F2",WHITE);
+      text("Classificação recebida na consulta",M+160,y+37,10,"F1","0.82 0.86 0.90");
+      y+=83;
     }
+    if(m.score!==null)scoreCards([{label:"Score informado",score:m.limit!==null&&m.fraction!==null?{valor:Math.round(m.fraction*m.limit*10000)/10000,maximo:m.limit}:m.score}]);
     for(const group of m.groups){
       if(!group.items.length)continue;
       section(group.title,60);
@@ -457,7 +448,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       pair(path.join(" · ")||"Informação complementar",v);
     }
     if(r.score!==null&&typeof r.score==="object"){section("Detalhes do score");fields(r.score);}
-    if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
+    if(r.tables.length){section("Registros detalhados",150);for(const t of r.tables)table(t);}
     if(r.diagnostic!=null){section("Informações complementares");fields(r.diagnostic);}
     section("Identificação e rastreabilidade",130);
     const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol]] as const;
@@ -502,10 +493,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   section("Resumo executivo");
   verdict();
   const metrics:Metric[]=[];
-  if(r.score!=null){
-    if(typeof r.score==="object"&&!Array.isArray(r.score)&&r.score['valor']!=null)metrics.push({label:"Score informado",value:r.score['valor']});
-    else if(typeof r.score!=="object")metrics.push({label:"Score informado",value:r.score});
-  }
+  if(r.score!=null)scoreCards([{label:"Score informado",score:r.score}]);
   metrics.push(...r.indicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})));
   if(metrics.length)metricGrid(metrics);
   if(r.score!=null&&typeof r.score==="object")pair("Detalhes do score",r.score);
@@ -536,7 +524,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   put("<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(7+i*2)+" 0 R").join(" ")+"] >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+((rating||d6)?"Helvetica-Bold":"Times-Bold")+" /Encoding /WinAnsiEncoding >>");
+  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+"Helvetica-Bold"+" /Encoding /WinAnsiEncoding >>");
   objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+logo.jpeg.length+" >>\nstream\n"),logo.jpeg,enc.encode("\nendstream")]));
   pages.forEach((page,i)=>{const id=7+i*2;put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents "+(id+1)+" 0 R >>");const stream=page.join("\n");put("<< /Length "+enc.encode(stream).length+" >>\nstream\n"+stream+"\nendstream");});
   const parts=[enc.encode("%PDF-1.4\n")];let offset=parts[0]!.length;const offsets=[0];

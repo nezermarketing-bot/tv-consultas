@@ -73,3 +73,13 @@ it("keeps sandbox and commercial PDF page contents identical except the discreet
   }
  }
 });
+
+it("does not render empty amount columns or generic unavailable cards; keeps zero and explicit scores",()=>{
+ const input:ReportInput={...report,product:D6_NAME,indicators:[{rotulo:"SPC/Serasa",valor:"4 restrições"},{rotulo:"SPC/Serasa — Cheques sem fundo",valor:"0",tom:"positivo"},{rotulo:"SPC/Serasa — Valor não informado",valor:"Não informado"}],tables:[{titulo:"SPC/Serasa — Registros",colunas:["Credor","Valor","Campo ausente"],linhas:[["EMPRESA FICTÍCIA","R$ 50,00",null]]}],diagnostic:[{base:"SPC/Serasa",veredito:{tom:"negativo",titulo:"4 restrições",texto:"Registros encontrados"},score:{valor:350,maximo:1000,faixa:"301 e 400"},diagnostico:null}]};
+ const pdf=new TextDecoder().decode(buildInstitutionalPdf(input,logo));
+ expect(pdf).toContain("350");expect(pdf).toContain("1000");expect(pdf).toContain("301 e 400");
+ expect(pdf).toContain("Cheques sem fundo");expect(pdf).toContain("R$ 50,00");
+ expect(pdf).not.toContain("Campo ausente");expect(pdf).not.toContain("Comparativo indispon");
+ expect(pdf).not.toContain("Valor n\\343o informado");
+ expect(pdf).toContain("Sem retorno");
+});
