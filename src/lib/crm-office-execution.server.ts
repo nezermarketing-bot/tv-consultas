@@ -28,7 +28,10 @@ export async function receiveOfficeOperation(request:Request,operation:Operation
  let body:unknown;
  try{
   if(!claim.payloadHash)return officeDenied("payload");
-  const raw=await readBody(request);
+  // Read-only order lookup travels without a request body, just like overview/history.
+  // The ID is still bound to the signed SHA-256 payload. Legacy body transport remains supported.
+  const lookup=operation==="status"?request.headers.get("x-tv-office-order"):null;
+  const raw=lookup!==null?JSON.stringify(identifier.parse({id:lookup})):await readBody(request);
   if(await officePayloadHash(raw)!==claim.payloadHash)return officeDenied("payload");
   body=JSON.parse(raw);
  }catch{return officeDenied("payload");}
@@ -47,5 +50,5 @@ export async function receiveOfficeOperation(request:Request,operation:Operation
   if(operation==="start"&&"slug" in data)return reply(200,{ok:true,...await beginRealPilot(owner,data)});
   if(operation==="progress"&&"id" in data)return reply(200,{ok:true,order:await advanceRealPilot(owner,data.id)});
   return reply(400,{ok:false});
- }catch{return reply(409,{ok:false});}
+ }catch{return Response.json({ok:false},{status:409,headers:{"Cache-Control":"private, no-store","X-TV-Office-Denial":operation==="status"?"order-read":"operation"}});}
 }
