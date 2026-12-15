@@ -26,7 +26,7 @@ function literal(s: string) {
     return n<127 && n>=32 && ![40,41,92].includes(n)?String.fromCharCode(n):"\\"+n.toString(8).padStart(3,"0");
   }).join("");
 }
-function visible(v:unknown):boolean { return v!==null&&v!==undefined&&!(typeof v==="string"&&/^(?:\s*|[-—]+|n[aã]o informad[oa]|valor n[aã]o informado|n[aã]o dispon[ií]vel|n[aã]o apurado|nao_apurado|nao_incluido|n/a)$/i.test(v.trim())); }
+function visible(v:unknown):boolean { return v!==null&&v!==undefined&&!(typeof v==="string"&&/^(?:\s*|[-—]+|n[aã]o informad[oa]|valor n[aã]o informado|n[aã]o dispon[ií]vel|n[aã]o apurado|nao_apurado|nao_incluido|n\/a)$/i.test(v.trim())); }
 function plain(v: unknown): string {
   return !visible(v)?" ":typeof v==="object"?JSON.stringify(v):String(v);
 }
