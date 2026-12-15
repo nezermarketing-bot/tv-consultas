@@ -1,7 +1,7 @@
 // Shared protocol. No password, email, access token or CRM JWT crosses this boundary.
 import {z} from "zod";
 const uuid=z.string().uuid();
-export const claimSchema=z.object({iss:z.enum(["crm","consultas"]),aud:z.enum(["crm","consultas"]),purpose:z.enum(["login","status"]),sub:uuid,partner:uuid,nonce:uuid,iat:z.number().int(),exp:z.number().int(),name:z.string().max(200).optional()}).strict();
+export const claimSchema=z.object({iss:z.enum(["crm","consultas"]),aud:z.enum(["crm","consultas"]),purpose:z.enum(["login","status","office-overview"]),sub:uuid,partner:uuid,nonce:uuid,iat:z.number().int(),exp:z.number().int(),name:z.string().max(200).optional()}).strict();
 export type BridgeClaim=z.infer<typeof claimSchema>;
 export function bridgeSecret(){const s=process.env["TV_CONSULTAS_CRM_SSO_SECRET"]??"";if(s.length<43)throw Error("Integração CRM ainda não configurada.");return s;}
 const enc=new TextEncoder();
