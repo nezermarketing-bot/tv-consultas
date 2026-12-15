@@ -1,18 +1,19 @@
 import {verifyBridge} from "./crm-bridge.server";
 import {officeReviewExposure} from "./real-pilot.server";
 import {readProductionPreflight} from "./partnerhub-preflight.server";
+import {officeOriginAllowed} from "./crm-office-origin.server";
 const CRM_ORG="f8fe3549-4229-4de7-b363-9f4a34a284fd";
 /** Only a server-to-server, authenticated read. No document, report, payment or execution operation. */
 export async function receiveOfficeOverview(request:Request){
  const reply=(status:number,body:unknown)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  if(request.method!=="POST")return reply(405,{ok:false});
- if(new URL(request.url).origin!=="https://consultas.tvbancario.com.br")return reply(403,{ok:false});
+ if(!officeOriginAllowed(request))return reply(403,{ok:false});
  try{
   const header=request.headers.get("authorization")??"";
   if(!header.startsWith("Bearer "))return reply(403,{ok:false});
   // The existing bridge's partner field binds this purpose to the fixed office org, not a partner account.
   const c=await verifyBridge(header.slice(7),"crm","consultas","office-overview");
-  if(c.partner!==CRM_ORG)return reply(403,{ok:false});
+  if(c.partner!==CRM_ORG||!c.officeAccess)return reply(403,{ok:false});
  }catch{return reply(403,{ok:false});}
  try{
   const data=await readProductionPreflight();
