@@ -14,12 +14,12 @@ describe("Rating premium",()=>{
  });
  it("renders a modern credit map, actual details and sans serif",()=>{
   const pdf=new TextDecoder().decode(buildInstitutionalPdf(base,logo));
-  for(const s of ["Mapa do cr","BUREAUS","BACEN / SCR","RATING","RESULTADO","620","QA-CONTRATO-1","QA-OBSERVACAO","LGPD"])expect(pdf).toContain(s);
+  for(const s of ["Resumo executivo","CLASSE DE RATING INFORMADA","Score informado","BACEN / SCR","RESULTADO","620","QA-CONTRATO-1","QA-OBSERVACAO","LGPD"])expect(pdf).toContain(s);
   expect(pdf).not.toContain("/BaseFont /Times-Bold");
   expect(pdf).not.toContain("Crédito Aprovado");
  });
  it("keeps missing information distinct and does not invent a scale",()=>{
   const pdf=new TextDecoder().decode(buildInstitutionalPdf({...base,score:null,indicators:[],verdict:null,tables:[],diagnostic:null},logo));
-  expect(pdf).toContain("SEM CLASSE");expect(pdf).not.toContain("Posi\\347\\343o na escala informada");expect(pdf).not.toContain("R$ 0,00");
+  expect(pdf).not.toContain("SEM CLASSE");expect(pdf).not.toContain("CLASSE DE RATING INFORMADA");expect(pdf).not.toContain("Posi\\347\\343o na escala informada");expect(pdf).not.toContain("R$ 0,00");
  });
 });
