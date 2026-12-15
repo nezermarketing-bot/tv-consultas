@@ -2,12 +2,13 @@ import { BUNDLE_NAME, BUNDLE_MEMBERS, D6_NAME, D6_MEMBERS } from "../src/lib/fiv
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { buildInstitutionalPdf, GROUP_LOGO_DATA_URL, type ReportInput } from "../src/lib/institutional-report";
+import { prepareReportLogo } from "../src/lib/report-logo";
 
 // Amostras fictícias; marca oficial incorporada, sem requisições externas.
 const source=Buffer.from(GROUP_LOGO_DATA_URL.split(",")[1]!,"base64");
-const jpeg=execFileSync("convert",["webp:-","-background","#021226","-alpha","remove","-alpha","off","-resize","1200x1200>","-quality","96","jpeg:-"],{input:source});
-const dims=execFileSync("identify",["-format","%w %h","jpeg:-"],{input:jpeg}).toString().trim().split(" ").map(Number);
-const logo={jpeg:new Uint8Array(jpeg),width:dims[0]!,height:dims[1]!};
+const dims=execFileSync("identify",["-format","%w %h","webp:-"],{input:source}).toString().trim().split(" ").map(Number);
+const rgba=execFileSync("convert",["webp:-","-alpha","on","-depth","8","rgba:-"],{input:source});
+const logo=prepareReportLogo(rgba,dims[0]!,dims[1]!);
 const base:ReportInput={product:"Diagnóstico Nacional de Dívidas",titular:"PESSOA FICTÍCIA PARA HOMOLOGAÇÃO",document:"***.456.789-**",protocol:"QA-001",purpose:"Análise de crédito",date:"09/12/2026, 15:36",test:true,status:"success",verdict:{tom:"negativo",titulo:"2 restrições financeiras",texto:"Foram identificadas duas pendências financeiras, no valor informado de R$ 1.850,40."},score:{valor:650},indicators:[{rotulo:"Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"},{rotulo:"Protestos",valor:"Nada consta",tom:"positivo"}],tables:[{titulo:"Pendências financeiras",colunas:["Data","Credor","Contrato","Valor"],linhas:[["15/03/2025","EMPRESA FICTÍCIA S.A.","TESTE-0001","R$ 1.200,00"],["02/08/2025","LOJA FICTÍCIA LTDA","TESTE-0002","R$ 650,40"]],total:"R$ 1.850,40"}],diagnostic:null};
 const five:ReportInput={...base,product:BUNDLE_NAME,protocol:"QA-5-BASES",score:null,tables:[],verdict:{tom:"neutro",titulo:"Cinco bases consultadas",texto:"Não somar valores entre bases."},indicators:BUNDLE_MEMBERS.flatMap(b=>[{rotulo:b.name,valor:"2 restrições financeiras"},{rotulo:b.name+" — Pendências financeiras",valor:"2 · R$ 1.850,40",tom:"negativo"},{rotulo:b.name+" — Protestos",valor:"Nada consta",tom:"positivo"}]),diagnostic:BUNDLE_MEMBERS.map(b=>({base:b.name,veredito:{tom:"negativo",titulo:"2 restrições financeiras",texto:"Valor informado: R$ 1.850,40."},score:null,diagnostico:null}))};
 // Synthetic layout test only; no personal or financial records from reference PDFs.
