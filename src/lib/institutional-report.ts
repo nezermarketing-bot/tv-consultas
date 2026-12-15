@@ -384,10 +384,10 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     }
     y+=52;
     line("Distribuição por consulta, sem classificação de risco própria.",9,"F1",MUTED);
-    section(d6?"Análise individual por consulta":"Análise individual por base",100);
+    section(d6?"Análise individual por consulta":"Análise individual por base",180);
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),heading=wrap(b.name,17,CW-70,"F3"),h=34+heading.length*21;
-      ensure(h+100);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
+      ensure(h+155);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
       text(String(i+1).padStart(2,"0"),M+12,y+12,12,"F2",GOLD);
       heading.forEach((v,j)=>text(v,M+44,y+8+j*21,17,"F3",WHITE));
       text("RESULTADO  /  "+toneText(b).toUpperCase(),M+44,y+h-17,8,"F2",GOLD);y+=h+10;
@@ -448,7 +448,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       pair(path.join(" · ")||"Informação complementar",v);
     }
     if(r.score!==null&&typeof r.score==="object"){section("Detalhes do score");fields(r.score);}
-    if(r.tables.length){section("Registros detalhados");for(const t of r.tables)table(t);}
+    if(r.tables.length){section("Registros detalhados",150);for(const t of r.tables)table(t);}
     if(r.diagnostic!=null){section("Informações complementares");fields(r.diagnostic);}
     section("Identificação e rastreabilidade",130);
     const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol]] as const;
