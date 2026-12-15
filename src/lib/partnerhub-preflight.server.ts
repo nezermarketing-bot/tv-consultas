@@ -17,7 +17,7 @@ export function assessPriorityProducts(products: readonly ProviderProduct[], bal
     const documents=["cpf","cnpj"].filter(doc=>items.length===slugs.length&&items.every(p=>p.documentos.includes(doc as "cpf"|"cnpj")));
     return {missing,costCents:validCost,documents,requiresAuthorization:items.some(p=>p.pedeAutorizacao),sufficientBalance:validCost!==null&&Number.isSafeInteger(balanceCents)&&balanceCents>=validCost};
   };
-  return {d6:group(D6_MEMBERS.map(p=>p.slug)),rating:group(["rating"])};
+  return {d6:group(D6_MEMBERS.map(p=>p.slug)),rating:group(["rating"]),individual:D6_MEMBERS.map(p=>({...p,...group([p.slug])}))};
 }
 export async function readProductionPreflight(source: Record<string,string|undefined> = process.env, fetcher?:typeof fetch) {
   const keyStatus=productionKeyStatus(source);
