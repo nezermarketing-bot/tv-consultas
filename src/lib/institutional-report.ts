@@ -151,6 +151,20 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     line(k,9,"F2",MUTED);line(value,11,"F1",INK);y+=6;
   }
   type Metric={label:string;value:unknown;tone?:string | undefined};
+  const explanations:Record<string,string>={
+    "negativacoes":"Registros de débitos em atraso.",
+    "valor negativado":"Valor dos débitos registrados nesta consulta.",
+    "protestos":"Títulos registrados em cartório por falta de pagamento.",
+    "cheques sem fundo":"Cheques devolvidos registrados na base.",
+    "cheques sem fundo (bacen)":"Cheques devolvidos registrados na base.",
+    "acoes civeis":"Processos cíveis identificados na consulta.",
+    "dividas inscritas":"Registros de débitos junto ao setor público.",
+    "valor consolidado":"Valor consolidado informado nesta base.",
+    "renda presumida":"Estimativa informada; não equivale a renda comprovada.",
+    "consultas recentes":"Consultas registradas no período informado."
+  };
+  const explanation=(label:string)=>explanations[label.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase()];
+
   function metricGrid(metrics:Metric[],compact=false){
     metrics=metrics.filter(m=>visible(m.value));
     const gap=12,w=(CW-gap)/2,pad=12;
@@ -160,7 +174,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
         const size=(rating||d6)?(compact?13:16):(compact?11:15), step=(rating||d6)?(compact?17:20):(compact?15:19);
         const lbl=wrap(c.label,9,w-2*pad,"F2"),val=wrap(plain(c.value),size,w-2*pad,"F2");
         const t=c.tone&&TONES[c.tone]?TONES[c.tone]:null;
-        return {c,lbl,val,t,size,step,h:24+lbl.length*12+val.length*step+(t?16:0)};
+        const desc=explanation(c.label);const notes=desc?wrap(desc,9,w-2*pad):[];
+        return {c,lbl,val,t,size,step,notes,h:24+lbl.length*12+val.length*step+(t?16:0)+notes.length*12};
       });
       // Conteúdo excepcionalmente longo não é cortado nem reduzido a fonte ilegível.
       if(info.some(x=>x.h>225)){
@@ -174,6 +189,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
         const vtop=y+14+a.lbl.length*12;
         a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",a.t?.ink??INK));
         if(a.t)text(a.t.label,x+pad,vtop+a.val.length*a.step+2,9,"F2",a.t.ink);
+        a.notes.forEach((n,k)=>text(n,x+pad,vtop+a.val.length*a.step+(a.t?18:2)+k*12,9,"F1",MUTED));
       });
       y+=h+gap;
     }
@@ -291,7 +307,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   function composite(bases:BaseReport[]){
     const cov=coverage(bases);
     const green=TONES['positivo']!,red=TONES['negativo']!,amber=TONES['alerta']!,neutral=TONES['neutro']!;
-    const toneText=(b:BaseReport)=>!b.informed?"Não informado":b.tone==="negativo"?"Desfavorável":b.tone==="positivo"?"Favorável":b.tone==="alerta"?"Atenção":"Informativo";
+    const toneText=(b:BaseReport)=>!b.informed?"Sem retorno":b.tone==="negativo"?"Desfavorável":b.tone==="positivo"?"Favorável":b.tone==="alerta"?"Atenção":"Informativo";
     const label=(str:string)=>str.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/^./,c=>c.toUpperCase());
     function fieldTree(v:ReportValue,path:string[]=[]){
       if(v==null)return;
