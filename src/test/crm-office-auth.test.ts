@@ -18,7 +18,8 @@ async function denial(headers:Record<string,string>,address=url){
 describe("Dedicated office assertion transport",()=>{
  it("accepts the dedicated header and legacy bearer with unchanged signed claims",async()=>{
   const token=await signBridge(claim());
-  for(const headers of [{"X-TV-Office-Assertion":token},{Authorization:"Bearer "+token}]){
+  const transports:Record<string,string>[]=[{"X-TV-Office-Assertion":token},{Authorization:"Bearer "+token}];
+  for(const headers of transports){
    const result=await verifyOfficeRequest(req(headers),"office-overview");
    expect("claim" in result&&result.claim.sub).toBe(actor);
   }
