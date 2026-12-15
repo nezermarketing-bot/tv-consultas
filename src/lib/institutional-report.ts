@@ -26,8 +26,9 @@ function literal(s: string) {
     return n<127 && n>=32 && ![40,41,92].includes(n)?String.fromCharCode(n):"\\"+n.toString(8).padStart(3,"0");
   }).join("");
 }
+function visible(v:unknown):boolean { return v!==null&&v!==undefined&&!(typeof v==="string"&&/^(?:\s*|[-—]+|n[aã]o informado(?:a)?|valor n[aã]o informado|n[aã]o dispon[ií]vel|n[aã]o apurado|nao_apurado|nao_incluido)$/i.test(v.trim())); }
 function plain(v: unknown): string {
-  return v==null?"Não informado":typeof v==="object"?JSON.stringify(v):String(v);
+  return !visible(v)?" ":typeof v==="object"?JSON.stringify(v):String(v);
 }
 // Estimativas conservadoras para as fontes PDF padrão: medição por glifo, não por número de caracteres.
 function measure(s:string,size:number,font="F1"){
@@ -144,12 +145,14 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     ls.forEach((t,i)=>text(t,M+48,y+i*26,22,"F3",INK));y+=Math.max(32,ls.length*26)+13;
   }
   function pair(k:string,v:unknown){
+    if(!visible(v))return;
     const value=plain(v),labelLines=wrap(k,9,CW,"F2");
     ensure(24+Math.min(labelLines.length,3)*12);
     line(k,9,"F2",MUTED);line(value,11,"F1",INK);y+=6;
   }
   type Metric={label:string;value:unknown;tone?:string | undefined};
   function metricGrid(metrics:Metric[],compact=false){
+    metrics=metrics.filter(m=>visible(m.value));
     const gap=12,w=(CW-gap)/2,pad=12;
     for(let i=0;i<metrics.length;i+=2){
       const group=metrics.slice(i,i+2);
@@ -166,13 +169,54 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       }
       const h=Math.max(compact?55:70,...info.map(x=>x.h));ensure(h+gap);
       info.forEach((a,j)=>{
-        const x=M+j*(w+gap);rect(x,y,w,h,WHITE);outline(x,y,w,h);if(rating||d6)rect(x,y,w,3,a.t?.ink??GOLD);else rect(x,y,3,h,a.t?.ink??GOLD);
+        const x=M+j*(w+gap);rounded(x,y,w,h,a.t?.fill??WHITE,a.t?.ink??BORDER,7);rect(x+7,y+10,3,h-20,a.t?.ink??GOLD);
         a.lbl.forEach((s,k)=>text(s,x+pad,y+12+k*12,9,"F2",MUTED));
         const vtop=y+14+a.lbl.length*12;
-        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",INK));
+        a.val.forEach((s,k)=>text(s,x+pad,vtop+k*a.step,a.size,"F2",a.t?.ink??INK));
         if(a.t)text(a.t.label,x+pad,vtop+a.val.length*a.step+2,9,"F2",a.t.ink);
       });
       y+=h+gap;
+    }
+  }
+
+  function rounded(x:number,t:number,w:number,h:number,fill:string,stroke=BORDER,rad=8){
+    const a=H-t,b=a-h,k=rad*.55228475;
+    p.push(fill+" rg "+stroke+" RG 0.65 w "+(x+rad)+" "+a+" m "+(x+w-rad)+" "+a+" l "+(x+w-rad+k)+" "+a+" "+(x+w)+" "+(a-rad+k)+" "+(x+w)+" "+(a-rad)+" c "+(x+w)+" "+(b+rad)+" l "+(x+w)+" "+(b+rad-k)+" "+(x+w-rad+k)+" "+b+" "+(x+w-rad)+" "+b+" c "+(x+rad)+" "+b+" l "+(x+rad-k)+" "+b+" "+x+" "+(b+rad-k)+" "+x+" "+(b+rad)+" c "+x+" "+(a-rad)+" l "+x+" "+(a-rad+k)+" "+(x+rad-k)+" "+a+" "+(x+rad)+" "+a+" c h B");
+  }
+  function scoreModel(v:ReportValue){
+    const o=v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+    const val=o?.["valor"]??(typeof v==="number"||typeof v==="string"?v:null);
+    const max=o?.["maximo"]??o?.["max"];
+    const min=o?.["minimo"]??o?.["min"]??0;
+    const n=(x:unknown)=>typeof x==="number"&&Number.isFinite(x)?x:typeof x==="string"&&/^\d+(?:[.,]\d+)?$/.test(x.trim())?Number(x.replace(",",".")):null;
+    const a=n(val),b=n(max),c=n(min);
+    return {value:visible(val)&&typeof val!=="object"?String(val):null,max:b,min:c,ratio:a!==null&&b!==null&&c!==null&&b>c&&a>=c&&a<=b?(a-c)/(b-c):null,range:typeof o?.["faixa"]==="string"?o["faixa"]:null};
+  }
+  function scoreCards(entries:{label:string;score:ReportValue}[]){
+    const models=entries.map(e=>({...e,...scoreModel(e.score)})).filter(e=>e.value!==null);
+    if(!models.length)return;
+    const gap=12,w=(CW-gap)/2;
+    for(let i=0;i<models.length;i+=2){
+      const row=models.slice(i,i+2),h=152;ensure(h+gap);
+      row.forEach((m,j)=>{
+        const x=M+j*(w+gap),cx=x+w/2,cy=y+91;
+        rounded(x,y,w,h,WHITE,BORDER,9);
+        text(m.label,x+13,y+10,10,"F2",MUTED);
+        if(m.ratio!==null){
+          const R=52;
+          // Neutral position scale: color never implies a risk category without source evidence.
+          for(let k=0;k<48;k++){
+            const a=Math.PI-(k/48)*Math.PI,b=Math.PI-((k+1)/48)*Math.PI;
+            segment(cx+R*Math.cos(a),cy-R*Math.sin(a),cx+R*Math.cos(b),cy-R*Math.sin(b),k/48<m.ratio?GOLD:BORDER,9);
+          }
+          const a=Math.PI*(1-m.ratio);
+          segment(cx,cy,cx+42*Math.cos(a),cy-42*Math.sin(a),NAVY,2.5);
+          text(String(m.min),cx-57,cy+8,8,"F1",MUTED);right(String(m.max),cx+57,cy+8,8,"F1",MUTED);
+        }
+        const v=m.value!,shown=v.length<=18?v:"Ver detalhes";
+        text(shown,cx-measure(shown,23,"F2")/2,y+108,23,"F2",NAVY);
+        if(m.range&&m.range.length<40)text(m.range,cx-measure(m.range,9,"F1")/2,y+136,9,"F1",MUTED);
+      });y+=h+gap;
     }
   }
   function verdict(){
@@ -190,6 +234,10 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     y+=h+13;
   }
   function table(t:ReportInput["tables"][number]){
+    if(!t.linhas.some(row=>row.some(visible)))return;
+    // Empty columns are omitted; blank cells do not imply zero or absence of a record.
+    const indices=Array.from({length:Math.max(t.colunas.length,...t.linhas.map(row=>row.length))},(_,i)=>i).filter(i=>t.linhas.some(row=>visible(row[i])));
+    t={...t,colunas:indices.map(i=>t.colunas[i]??"Campo "+(i+1)),linhas:t.linhas.filter(row=>row.some(visible)).map(row=>indices.map(i=>row[i]??null))};
     const n=Math.max(t.colunas.length,...t.linhas.map(row=>row.length),1);
     const cols=Array.from({length:n},(_,i)=>t.colunas[i]??"Campo "+(i+1));
     const numeric=cols.map(s=>/valor|total|saldo|quantia|montante|score|limite|parcela/i.test(s));
@@ -197,7 +245,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     const sum=weights.reduce((a,b)=>a+b,0),widths=weights.map(w=>CW*w/sum);
     const headingLines=cols.map((s,i)=>wrap(s,9,widths[i]!-14,"F2"));
     ensure(93);line(t.titulo,15,"F3");line(t.linhas.length+" registro(s) informado(s)",9,"F1",MUTED);
-    if(t.total!=null)pair("Total informado",t.total);
+    if(visible(t.total))pair("Total informado",t.total);
     if(!t.linhas.length){line("Nenhum registro informado nesta tabela.",10,"F1",MUTED);y+=12;return;}
     if(n>5||headingLines.some(ls=>ls.length>4)){
       for(const [i,row] of t.linhas.entries()){
@@ -293,7 +341,6 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       text(value,x+12,y+25,27,"F3",WHITE);
       text(sub,x+12,y+60,8,"F1","0.82 0.86 0.90");
     }
-    if(d6)d6Map(bases);
     section("Resumo executivo");
     const headline=cov.negative>0?"Resultados desfavoráveis informados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
     const head=wrap(headline,24,CW-30,"F3"),heroH=49+head.length*28;
@@ -304,36 +351,37 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     kpi(d6?"CONSULTAS COM RETORNO":"BASES COM RETORNO",cov.informed+"/5",d6?"Cinco consultas / 6 bases":"Cobertura do relatório",M,kw,GOLD);
     kpi("DESFAVORÁVEIS",String(cov.negative),d6?"Consultas com restrições":"Bases com restrições",M+kw+10,kw,red.ink);
     kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=94;
-    line("Matriz de resultados",15,"F3");y+=4;
+    if(d6)line("Mapa das seis bases • SPC + Serasa: um retorno combinado",10,"F2",MUTED);
+    scoreCards(bases.map(b=>({label:"Score • "+b.name,score:b.score})));
+    line("Matriz de resultados",15,"F3");y+=4;ensure(70);
     rect(M,y,CW,25,NAVY);text(d6?"CONSULTA / BASE":"BASE CONSULTADA",M+10,y+7,9,"F2",WHITE);
-    text("PENDÊNCIAS / VALOR INFORMADO",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
+    text("RESULTADO PRINCIPAL",M+182,y+7,8.5,"F2",WHITE);text("SITUAÇÃO",M+397,y+7,8.5,"F2",WHITE);y+=25;
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2"),pending=b.indicators.find(i=>i.rotulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="pendencias financeiras");
-      const rawVals=wrap(pending?.valor??"Não informado",10,203,"F2");
+      const rawVals=wrap(b.informed&&visible(b.summary)?b.summary:"Sem retorno",10,203,"F2");
       const vals=rawVals.length>2?["Consultar análise individual"]:rawVals,h=Math.max(45,17+Math.max(name.length,vals.length)*14);
       ensure(h);rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
       name.forEach((v,j)=>text(v,M+10,y+9+j*14,11,"F2",INK));
       vals.forEach((v,j)=>text(v,M+182,y+9+j*14,10,"F2",INK));
-      text(toneText(b),M+397,y+11,8.5,"F2",t.ink);rule(M,y+h,CW);y+=h;
+      rounded(M+390,y+8,115,22,t.fill,t.ink,5);text(b.informed?toneText(b):"Sem retorno",M+397,y+11,8.5,"F2",t.ink);rule(M,y+h,CW);y+=h;
     }
     y+=12;
     line("Uma mesma dívida pode constar em diferentes bases; os valores não são somados.",9,"F1",MUTED);
-    bodyPage();section("Painel analítico");
-    line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");
+    section("Painel analítico");
+    if(cov.amounts)line(d6?"Comparativo financeiro por consulta":"Comparativo financeiro por base",17,"F3");
     const max=Math.max(0,...bases.map(b=>b.cents??0));
     if(cov.amounts){
-      const chartH=5*45+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
+      const comparable=bases.filter(b=>b.cents!==null);const chartH=comparable.length*38+30;ensure(chartH);rect(M,y,CW,chartH,WHITE);outline(M,y,CW,chartH);
       const top=y+13,x=M+145,barW=CW-265;
-      for(const [i,b] of bases.entries()){
-        const yy=top+i*45,t=toneFor(b.tone);
+      for(const [i,b] of comparable.entries()){
+        const yy=top+i*38,t=toneFor(b.tone);
         text(b.name,M+12,yy+5,10,"F2",INK);rect(x,yy+8,barW,12,SOFT);
         if(b.cents!==null&&max>0&&b.cents>0)rect(x,yy+8,barW*b.cents/max,12,t.ink);
-        if(b.cents===null)text("Não informado",x+4,yy+8,8,"F1",MUTED);
-        else right(brl(b.cents),M+CW-12,yy+5,10,"F2",INK);
+        if(b.cents!==null)right(brl(b.cents),M+CW-12,yy+5,10,"F2",INK);
         rule(M+12,yy+33,CW-24);
       }
       text("Escala proporcional ao maior valor informado; não representa o total de dívidas.",M+12,y+chartH-17,8,"F1",MUTED);y+=chartH+15;
-    }else editorialNote("Comparativo indisponível","As consultas não retornaram valores em formato comparável. Consulte os indicadores individuais.");
+    }
     line(d6?"Distribuição dos cinco retornos":"Distribuição dos resultados por base",15,"F3");
     const groups=[{n:cov.negative,name:"Desfavoráveis",color:red.ink},{n:cov.positive,name:"Favoráveis",color:green.ink},{n:cov.attention,name:"Atenção",color:amber.ink},{n:5-cov.negative-cov.positive-cov.attention,name:"Outros / não informados",color:MUTED}];
     ensure(75);let gx=M;for(const g of groups){if(g.n){rect(gx,y,CW*g.n/5,22,g.color);gx+=CW*g.n/5;}}
@@ -343,29 +391,29 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     }
     y+=52;
     line("Distribuição por consulta, sem classificação de risco própria.",9,"F1",MUTED);
-    bodyPage();section(d6?"Análise individual por consulta":"Análise individual por base");
+    section(d6?"Análise individual por consulta":"Análise individual por base",100);
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),heading=wrap(b.name,17,CW-70,"F3"),h=34+heading.length*21;
       ensure(h+100);rect(M,y,CW,h,NAVY);rect(M,y,4,h,GOLD);
       text(String(i+1).padStart(2,"0"),M+12,y+12,12,"F2",GOLD);
       heading.forEach((v,j)=>text(v,M+44,y+8+j*21,17,"F3",WHITE));
       text("RESULTADO  /  "+toneText(b).toUpperCase(),M+44,y+h-17,8,"F2",GOLD);y+=h+10;
-      line(b.summary,12,"F2",t.ink);
+      if(b.informed)line(b.summary,12,"F2",t.ink);else line("Sem retorno confirmado nesta consulta.",10,"F1",MUTED);
       if(b.verdictText)line(b.verdictText,10,"F1",INK);
       if(b.indicators.length)metricGrid(b.indicators.map(a=>({label:a.rotulo,value:a.valor,tone:a.tom})),true);
-      else line("Indicadores específicos não informados.",10,"F1",MUTED);
-      if(b.score!=null){line("Score informado pela consulta",12,"F2");fieldTree(b.score);}
+      if(b.score!=null){scoreCards([{label:"Score informado pela consulta",score:b.score}]);if(typeof b.score==="object")fieldTree(b.score);}
       if(b.tables.length){for(const t of b.tables)table(t);}
-      else line("Registros individualizados não disponibilizados neste retorno.",9,"F1",MUTED);
+
       if(b.diagnostic!=null){line("Informações complementares",12,"F2");fieldTree(b.diagnostic);}
       y+=8;rule(M,y,CW);y+=13;
     }
     const extraIndicators=r.indicators.filter(i=>!bases.some(b=>i.rotulo===b.name||i.rotulo.startsWith(b.name+" — ")));
     const extraTables=r.tables.filter(t=>!bases.some(b=>t.titulo.startsWith(b.name+" — ")));
     if(extraIndicators.length||extraTables.length){section("Informações adicionais");if(extraIndicators.length)metricGrid(extraIndicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})),true);for(const t of extraTables)table(t);}
-    bodyPage();section("Identificação e rastreabilidade");
-    const identity=[["Titular",r.titular??"Não informado"],["Documento",r.document],["Data da consulta",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol],["Produto",r.product]] as const;
+    section("Identificação e rastreabilidade");
+    const identity=[["Titular",r.titular??""],["Documento",r.document],["Data da consulta",r.date],["Finalidade",r.purpose],["Protocolo",r.protocol],["Produto",r.product]] as const;
     for(const [k,v] of identity){
+      if(!visible(v))continue;
       const ls=wrap(v,10,CW-145,"F1"),h=Math.max(22,10+ls.length*13);ensure(h+1);rect(M,y,CW,h,WHITE);text(k,M+9,y+6,9,"F2",MUTED);ls.forEach((l,i)=>text(l,M+135,y+5+i*13,10,"F1",INK));rule(M,y+h,CW);y+=h;
     }
     section("Orientações para conferência");
@@ -502,10 +550,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   section("Resumo executivo");
   verdict();
   const metrics:Metric[]=[];
-  if(r.score!=null){
-    if(typeof r.score==="object"&&!Array.isArray(r.score)&&r.score['valor']!=null)metrics.push({label:"Score informado",value:r.score['valor']});
-    else if(typeof r.score!=="object")metrics.push({label:"Score informado",value:r.score});
-  }
+  if(r.score!=null)scoreCards([{label:"Score informado",score:r.score}]);
   metrics.push(...r.indicators.map(i=>({label:i.rotulo,value:i.valor,tone:i.tom})));
   if(metrics.length)metricGrid(metrics);
   if(r.score!=null&&typeof r.score==="object")pair("Detalhes do score",r.score);
@@ -536,7 +581,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
   put("<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(7+i*2)+" 0 R").join(" ")+"] >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+((rating||d6)?"Helvetica-Bold":"Times-Bold")+" /Encoding /WinAnsiEncoding >>");
+  put("<< /Type /Font /Subtype /Type1 /BaseFont /"+"Helvetica-Bold"+" /Encoding /WinAnsiEncoding >>");
   objects.push(join([enc.encode("<< /Type /XObject /Subtype /Image /Width "+logo.width+" /Height "+logo.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+logo.jpeg.length+" >>\nstream\n"),logo.jpeg,enc.encode("\nendstream")]));
   pages.forEach((page,i)=>{const id=7+i*2;put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents "+(id+1)+" 0 R >>");const stream=page.join("\n");put("<< /Length "+enc.encode(stream).length+" >>\nstream\n"+stream+"\nendstream");});
   const parts=[enc.encode("%PDF-1.4\n")];let offset=parts[0]!.length;const offsets=[0];
