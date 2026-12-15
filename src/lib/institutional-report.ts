@@ -197,9 +197,9 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     if(!models.length)return;
     const gap=12,w=(CW-gap)/2;
     for(let i=0;i<models.length;i+=2){
-      const row=models.slice(i,i+2),h=152;ensure(h+gap);
+      const row=models.slice(i,i+2),gauged=row.some(m=>m.ratio!==null),h=gauged?138:77;ensure(h+gap);
       row.forEach((m,j)=>{
-        const x=M+j*(w+gap),cx=x+w/2,cy=y+91;
+        const x=M+j*(w+gap),cx=x+w/2,cy=y+77;
         rounded(x,y,w,h,WHITE,BORDER,9);
         text(m.label,x+13,y+10,10,"F2",MUTED);
         if(m.ratio!==null){
@@ -214,8 +214,8 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
           text(String(m.min),cx-57,cy+8,8,"F1",MUTED);right(String(m.max),cx+57,cy+8,8,"F1",MUTED);
         }
         const v=m.value!,shown=v.length<=18?v:"Ver detalhes";
-        text(shown,cx-measure(shown,23,"F2")/2,y+108,23,"F2",NAVY);
-        if(m.range&&m.range.length<40)text(m.range,cx-measure(m.range,9,"F1")/2,y+136,9,"F1",MUTED);
+        text(shown,cx-measure(shown,23,"F2")/2,y+(gauged?94:28),23,"F2",NAVY);
+        if(m.range&&m.range.length<40)text(m.range,cx-measure(m.range,9,"F1")/2,y+(gauged?122:55),9,"F1",MUTED);
       });y+=h+gap;
     }
   }
@@ -300,21 +300,21 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       pair(path.join(" · ")||"Informação complementar",v);
     }
     function kpi(label:string,value:string,sub:string,x:number,w:number,color:string){
-      rect(x,y,w,78,NAVY);rect(x,y,w,3,color);
+      rounded(x,y,w,65,NAVY,color,7);
       text(label,x+12,y+11,9,"F2","0.78 0.82 0.87");
-      text(value,x+12,y+25,27,"F3",WHITE);
-      text(sub,x+12,y+60,8,"F1","0.82 0.86 0.90");
+      text(value,x+12,y+22,24,"F3",WHITE);
+      text(sub,x+12,y+50,8,"F1","0.82 0.86 0.90");
     }
     section("Resumo executivo");
-    const headline=cov.negative>0?"Resultados desfavoráveis informados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
-    const head=wrap(headline,24,CW-30,"F3"),heroH=49+head.length*28;
+    const headline=cov.negative>0?"Pontos de atenção identificados":cov.positive===5&&cov.informed===5?"Resultados favoráveis informados":"Resultados por base";
+    const head=wrap(headline,20,CW-30,"F3"),heroH=36+head.length*24;
     ensure(heroH+10);rect(M,y,CW,heroH,NAVY);rect(M,y,4,heroH,GOLD);
     text(d6?"PANORAMA EXECUTIVO  /  D6":"PANORAMA EXECUTIVO  /  CINCO BASES",M+15,y+12,9,"F2",GOLD);
-    head.forEach((l,i)=>text(l,M+15,y+30+i*28,24,"F3",WHITE));y+=heroH+12;
+    head.forEach((l,i)=>text(l,M+15,y+27+i*24,20,"F3",WHITE));y+=heroH+12;
     const kw=(CW-20)/3;
     kpi(d6?"CONSULTAS COM RETORNO":"BASES COM RETORNO",cov.informed+"/5",d6?"Cinco consultas / 6 bases":"Cobertura do relatório",M,kw,GOLD);
     kpi("DESFAVORÁVEIS",String(cov.negative),d6?"Consultas com restrições":"Bases com restrições",M+kw+10,kw,red.ink);
-    kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=94;
+    kpi("FAVORÁVEIS",String(cov.positive),"Conforme resultado",M+2*(kw+10),kw,green.ink);y+=77;
     if(d6)line("Mapa das seis bases • SPC + Serasa: um retorno combinado",10,"F2",MUTED);
     scoreCards(bases.map(b=>({label:"Score • "+b.name,score:b.score})));
     line("Matriz de resultados",15,"F3");y+=4;ensure(70);
@@ -323,7 +323,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
     for(const [i,b] of bases.entries()){
       const t=toneFor(b.tone),name=wrap(b.name,11,166,"F2");
       const rawVals=wrap(b.informed&&visible(b.summary)?b.summary:"Sem retorno",10,203,"F2");
-      const vals=rawVals.length>2?["Consultar análise individual"]:rawVals,h=Math.max(45,17+Math.max(name.length,vals.length)*14);
+      const vals=rawVals.length>2?["Consultar análise individual"]:rawVals,h=Math.max(37,17+Math.max(name.length,vals.length)*14);
       ensure(h);rect(M,y,CW,h,i%2===0?WHITE:SOFT);rect(M,y,3,h,t.ink);
       name.forEach((v,j)=>text(v,M+10,y+9+j*14,11,"F2",INK));
       vals.forEach((v,j)=>text(v,M+182,y+9+j*14,10,"F2",INK));
@@ -365,7 +365,7 @@ export function buildInstitutionalPdf(r:ReportInput,logo:ReportLogo):Uint8Array 
       if(b.informed)line(b.summary,12,"F2",t.ink);else line("Sem retorno confirmado nesta consulta.",10,"F1",MUTED);
       if(b.verdictText)line(b.verdictText,10,"F1",INK);
       if(b.indicators.length)metricGrid(b.indicators.map(a=>({label:a.rotulo,value:a.valor,tone:a.tom})),true);
-      if(b.score!=null){scoreCards([{label:"Score informado pela consulta",score:b.score}]);if(typeof b.score==="object")fieldTree(b.score);}
+      if(b.score!=null&&typeof b.score==="object"){const sv=b.score;if(!Array.isArray(sv)){const rest=Object.fromEntries(Object.entries(sv).filter(([k])=>!["valor","maximo","max","minimo","min","faixa"].includes(k)));if(Object.keys(rest).length){line("Detalhes do score",12,"F2");fieldTree(rest);}}}
       if(b.tables.length){for(const t of b.tables)table(t);}
 
       if(b.diagnostic!=null){line("Informações complementares",12,"F2");fieldTree(b.diagnostic);}
