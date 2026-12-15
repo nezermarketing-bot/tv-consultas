@@ -124,7 +124,9 @@ BEGIN
  IF public.tv_live_supplier_init(ord,quote) THEN RAISE EXCEPTION 'queue before holder verification'; END IF;
  PERFORM public.tv_live_retail_verify_holder(org,adm,ord,'Verificação fictícia de QA');
  BEGIN PERFORM public.tv_live_supplier_init(ord,quote - 0); RAISE EXCEPTION 'incomplete quote accepted' USING ERRCODE='XX000'; EXCEPTION WHEN raise_exception THEN NULL; END;
- IF NOT public.tv_live_supplier_init(ord,quote) OR (SELECT count(*) FROM public.tv_live_supplier_components WHERE order_id=ord)<>5 THEN RAISE EXCEPTION 'supplier queue init'; END IF;
+ -- Execute the volatile RPC in a separate statement before reading its writes.
+ IF public.tv_live_supplier_init(ord,quote) IS DISTINCT FROM true THEN RAISE EXCEPTION 'supplier queue init returned false'; END IF;
+ IF (SELECT count(*) FROM public.tv_live_supplier_components WHERE order_id=ord)<>5 THEN RAISE EXCEPTION 'supplier queue component count'; END IF;
  IF public.tv_live_supplier_init(ord,quote) THEN RAISE EXCEPTION 'duplicate quote'; END IF;
  claim:=public.tv_live_supplier_claim();
  IF claim IS NULL OR claim->>'action'<>'submit' OR claim->>'orderId'<>ord::text THEN RAISE EXCEPTION 'supplier claim'; END IF;
