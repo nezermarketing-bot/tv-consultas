@@ -128,7 +128,7 @@ GRANT EXECUTE ON FUNCTION public.tv_live_supplier_init(uuid,jsonb),public.tv_liv
 -- Prevent the pilot from racing with the commercial supplier queue.
 -- The existing pilot RPC already acquires this transaction lock before INSERT.
 CREATE FUNCTION public.tv_live_supplier_pilot_guard() RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF NEW.status IN('queued','processing') THEN
   PERFORM pg_advisory_xact_lock(20261214,910);
@@ -137,7 +137,7 @@ BEGIN
   END IF;
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER tv_live_supplier_pilot_guard BEFORE INSERT ON public.tv_real_pilot_orders
  FOR EACH ROW EXECUTE FUNCTION public.tv_live_supplier_pilot_guard();
 REVOKE ALL ON FUNCTION public.tv_live_supplier_pilot_guard() FROM PUBLIC,anon,authenticated;
