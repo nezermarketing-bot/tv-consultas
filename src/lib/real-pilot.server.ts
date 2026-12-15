@@ -119,3 +119,20 @@ export async function listRealPilotOrders(a:Owner){
  if(error)throw Error("Histórico indisponível.");
  return z.array(order.pick({id:true,slug:true,status:true,cost_cents:true,created_at:true})).parse(data??[]);
 }
+
+/** Read-only reconciliation of existing protocol; never submits another paid consultation. */
+export async function inspectRealPilotFailure(a:Owner,id:string){
+ const o=await load(a,id);
+ if(o.status!=="review")throw Error("Pedido não está em revisão.");
+ const rows=await components(id),provider=adapter();
+ const items=await Promise.all(rows.filter(r=>["failed","ambiguous"].includes(r.status)).map(async r=>{
+  if(!r.protocol)return {slug:r.slug,protocol:null,status:null,message:"Sem protocolo confirmado. Verifique o extrato do fornecedor."};
+  const result=await provider.getConsultation(r.protocol);
+  if(!result.ok)return {slug:r.slug,protocol:r.protocol,status:null,message:"Fornecedor não confirmou o estado do protocolo (HTTP "+(result.status??"indisponível")+")."};
+  const c=result.data;
+  if(c.id!==r.protocol||c.teste!==false||c.produto?.slug!==r.slug)return {slug:r.slug,protocol:r.protocol,status:null,message:"Identidade do retorno não confirmada."};
+  return {slug:r.slug,protocol:r.protocol,status:c.situacao,message:(c.mensagem??"Fornecedor não informou motivo.").replace(/\b\d[\d.\-/\s]{8,20}\d\b/g,"[documento oculto]").slice(0,300)};
+ }));
+ const balance=await provider.getBalance();
+ return {items,balanceCents:balance.ok?balance.data.saldoCentavos:null,refundConfirmed:false as const};
+}
