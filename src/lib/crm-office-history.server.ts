@@ -1,7 +1,7 @@
 import {admin,loadActor} from "./actor.server";
-import {verifyBridge,type BridgeClaim} from "./crm-bridge.server";
+import {type BridgeClaim} from "./crm-bridge.server";
 import {listRealPilotOrders} from "./real-pilot.server";
-import {officeOriginAllowed} from "./crm-office-origin.server";
+import {verifyOfficeRequest,officeDenied} from "./crm-office-auth.server";
 const CRM_ORG="f8fe3549-4229-4de7-b363-9f4a34a284fd";
 const MASTER_ORG="507f0db1-74a3-4177-a64a-763fa695bc48";
 const MASTER_USER="3430b12d-19fb-4094-9d58-7611d7b384b4";
@@ -20,17 +20,12 @@ export async function resolveOfficeOwner(claim:Pick<BridgeClaim,"partner"|"sub"|
 export async function receiveOfficeHistory(request:Request){
  const reply=(status:number,body:unknown)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  if(request.method!=="POST")return reply(405,{ok:false});
- if(!officeOriginAllowed(request))return reply(403,{ok:false});
- let claim:BridgeClaim;
- try{
-  const header=request.headers.get("authorization")??"";
-  if(!header.startsWith("Bearer "))return reply(403,{ok:false});
-  claim=await verifyBridge(header.slice(7),"crm","consultas","office-history");
-  if(claim.partner!==CRM_ORG||!claim.officeAccess)return reply(403,{ok:false});
- }catch{return reply(403,{ok:false});}
+ const verified=await verifyOfficeRequest(request,"office-history");
+ if("response" in verified)return verified.response;
+ const {claim}=verified;
  try{
   const owner=await resolveOfficeOwner(claim);
-  if(!owner)return reply(403,{ok:false});
+  if(!owner)return officeDenied("master");
   return reply(200,{ok:true,orders:await listRealPilotOrders(owner)});
  }catch{return reply(503,{ok:false});}
 }
