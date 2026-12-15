@@ -1,4 +1,5 @@
 import {verifyBridge} from "./crm-bridge.server";
+import {officeReviewExposure} from "./real-pilot.server";
 import {readProductionPreflight} from "./partnerhub-preflight.server";
 const CRM_ORG="f8fe3549-4229-4de7-b363-9f4a34a284fd";
 /** Only a server-to-server, authenticated read. No document, report, payment or execution operation. */
@@ -16,9 +17,14 @@ export async function receiveOfficeOverview(request:Request){
  try{
   const data=await readProductionPreflight();
   if(!data.ok)return reply(503,{ok:false});
-  return reply(200,{ok:true,balanceCents:data.balanceCents,products:[
-   {slug:"diagnostico-seis-bases",name:"Diagnóstico 6 bases",costCents:data.d6.costCents,documents:data.d6.documents,sufficientBalance:data.d6.sufficientBalance},
-   {slug:"rating",name:"Rating",costCents:data.rating.costCents,documents:data.rating.documents,sufficientBalance:data.rating.sufficientBalance},
-  ],executionEnabled:false});
+  let reviewExposureCents=0,executionEnabled=false;
+  try{reviewExposureCents=await officeReviewExposure();executionEnabled=true;}catch{/* missing migration: read-only */}
+  const available=Math.max(0,data.balanceCents-reviewExposureCents);
+  const canAfford=(cost:number|null)=>executionEnabled&&cost!==null&&cost>0&&available>=cost;
+  return reply(200,{ok:true,balanceCents:data.balanceCents,reviewExposureCents,products:[
+   {slug:"diagnostico-seis-bases",name:"Diagnóstico 6 bases",costCents:data.d6.costCents,documents:data.d6.documents,sufficientBalance:canAfford(data.d6.costCents)},
+   {slug:"rating",name:"Rating",costCents:data.rating.costCents,documents:data.rating.documents,sufficientBalance:canAfford(data.rating.costCents)},
+   ...data.individual.map(p=>({slug:p.slug,name:p.name,costCents:p.costCents,documents:p.documents,sufficientBalance:canAfford(p.costCents)})),
+  ],executionEnabled});
  }catch{return reply(503,{ok:false});}
 }
