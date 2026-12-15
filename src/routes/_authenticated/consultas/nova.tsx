@@ -8,6 +8,7 @@ import { ProductIcon } from "@/components/app/ProductIcon";
 import { createConsultation, type CreateResult } from "@/lib/consultas.functions";
 import { listCatalog } from "@/lib/catalogo.functions";
 import { getWallets } from "@/lib/carteira.functions";
+import {RealSupplierPilot} from "@/components/app/RealSupplierPilot";
 import { checkProductionSupplier } from "@/lib/admin.functions";
 import { FINALIDADES, formatCents, type Finalidade } from "@/lib/format";
 import { formatDocumentInput, parseDocument } from "@/lib/documents";
@@ -133,7 +134,7 @@ function OfficeSupplierStatus() {
       <div className="rounded-lg border p-3"><p className="text-sm text-muted-foreground">Saldo informado pelo fornecedor</p><strong className="text-xl">{formatCents(d.balanceCents)}</strong></div>
       {([["D6",d.d6],["Rating",d.rating]] as const).map(([name,item])=><div key={name} className="rounded-lg border p-3"><p className="text-sm text-muted-foreground">{name} · custo informado</p><strong>{item.costCents===null?"Indisponível":formatCents(item.costCents)}</strong><p className="text-xs text-muted-foreground">{item.sufficientBalance?"Saldo suficiente para o custo cotado":"Saldo insuficiente ou não confirmado"}</p></div>)}
     </div>:null}
-    <p className="text-sm text-muted-foreground">A Central ainda executa consultas de teste. Consultas reais permanecem restritas à homologação administrativa em Integrações, sujeitas à conciliação de pedidos pendentes. Saldo suficiente não significa produto liberado.</p>
-    <Button asChild variant="outline"><Link to="/integracoes">Abrir homologação e integrações <ArrowRight className="size-4"/></Link></Button>
+    <p className="text-sm text-muted-foreground">As consultas reais abaixo usam o saldo pré-abastecido. A área de testes permanece separada; a venda a terceiros continua bloqueada.</p>
+    <RealSupplierPilot quote={d?.ok&&!q.isFetching?d:null}/>
   </section>;
 }

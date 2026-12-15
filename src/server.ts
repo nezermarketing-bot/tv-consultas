@@ -55,6 +55,13 @@ export default {
         const {receiveStripeTestWebhook}=await import("./lib/stripe-wallet.server");
         return receiveStripeTestWebhook(request);
       }
+      const officePath=new URL(request.url).pathname;
+      if(officePath==="/api/crm-office/start"||officePath==="/api/crm-office/status"||officePath==="/api/crm-office/progress"){
+        const {receiveOfficeOperation}=await import("./lib/crm-office-execution.server");
+        return receiveOfficeOperation(request,officePath.endsWith("/start")?"start":officePath.endsWith("/status")?"status":"progress");
+      }
+      if(new URL(request.url).pathname==="/api/crm-office/history"){const {receiveOfficeHistory}=await import("./lib/crm-office-history.server");return receiveOfficeHistory(request);}
+      if(new URL(request.url).pathname==="/api/crm-office/overview"){const {receiveOfficeOverview}=await import("./lib/crm-office-overview.server");return receiveOfficeOverview(request);}
       if(new URL(request.url).pathname==="/api/crm-sso/exchange"){const {exchangeCrmAssertion}=await import("./lib/crm-sso.server");return exchangeCrmAssertion(request);}
       if(new URL(request.url).pathname==="/api/retail/worker"){const {runRetailWorker}=await import("./lib/retail-worker.server");return runRetailWorker(request);}
       const handler = await getServerEntry();

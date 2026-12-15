@@ -22,6 +22,14 @@ BEGIN
  c:=public.tv_real_pilot_claim(org,actor,o);
  PERFORM public.tv_real_pilot_save(org,actor,o,'rating','ambiguous',null,null);
  IF public.tv_real_pilot_claim(org,actor,o) IS NOT NULL OR (SELECT status FROM public.tv_real_pilot_orders WHERE id=o)<>'review' THEN RAISE EXCEPTION 'ambiguous retry';END IF;
+ IF public.tv_office_review_exposure()<>2200 THEN RAISE EXCEPTION 'Unresolved amount not reserved'; END IF;
+ BEGIN PERFORM public.tv_real_pilot_begin(org,actor,gen_random_uuid(),'quod','00000000002','***.000.000-**','cpf','QA reference only',210,'[{"slug":"quod","cost":210}]');RAISE EXCEPTION 'Review document accepted' USING ERRCODE='XX000';EXCEPTION WHEN raise_exception THEN NULL;END;
+ o:=public.tv_real_pilot_begin(org,actor,gen_random_uuid(),'quod','00000000003','***.000.000-**','cpf','QA reference only',210,'[{"slug":"quod","cost":210}]');
+ c:=public.tv_real_pilot_claim(org,actor,o);
+ IF c->>'slug' IS DISTINCT FROM 'quod' THEN RAISE EXCEPTION 'Individual product not claimed';END IF;
+ PERFORM public.tv_real_pilot_save(org,actor,o,'quod','success','qa-individual',jsonb_build_object('id','qa-individual','teste',false,'precoCentavos',210,'produto',jsonb_build_object('slug','quod'),'situacao','concluida'));
+ IF (SELECT status FROM public.tv_real_pilot_orders WHERE id=o)<>'completed' OR public.tv_office_review_exposure()<>2200 THEN RAISE EXCEPTION 'Individual completion or review reserve changed';END IF;
+ IF has_function_privilege('authenticated','public.tv_office_review_exposure()','EXECUTE') THEN RAISE EXCEPTION 'Exposure privilege leak';END IF;
  IF has_table_privilege('authenticated','public.tv_real_pilot_orders','SELECT') OR has_function_privilege('authenticated','public.tv_real_pilot_claim(uuid,uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'privilege leak';END IF;
  IF EXISTS(SELECT 1 FROM public.integration_settings WHERE production_enabled OR active_environment<>'test') THEN RAISE EXCEPTION 'global production unlocked';END IF;
  RAISE NOTICE 'Real supplier pilot DB guards passed; no provider calls.';
