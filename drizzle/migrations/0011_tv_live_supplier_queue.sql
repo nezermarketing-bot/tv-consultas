@@ -50,11 +50,16 @@ CREATE FUNCTION public.tv_live_supplier_claim() RETURNS jsonb
  LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE c public.tv_live_supplier_components%ROWTYPE;r public.tv_live_retail_orders%ROWTYPE;p public.tv_live_payments%ROWTYPE;pid uuid;action text;
 BEGIN
+ -- Share the lock used by pilot creation so a new pilot cannot race a live claim.
+ PERFORM pg_advisory_xact_lock(20261214,910);
  PERFORM pg_advisory_xact_lock(71741206);
- UPDATE public.tv_live_supplier_components SET status='review',review_reason='submission_timeout',claim_token=NULL,updated_at=now()
- WHERE status='submitted' AND claimed_at<now()-interval '3 minutes';
- UPDATE public.tv_live_supplier_components SET status='review',review_reason='poll_timeout',claim_token=NULL,updated_at=now()
- WHERE status='processing' AND submitted_at<now()-interval '20 minutes';
+ WITH expired AS (
+  UPDATE public.tv_live_supplier_components SET status='review',review_reason=CASE WHEN status='submitted' THEN 'submission_timeout' ELSE 'poll_timeout' END,claim_token=NULL,updated_at=now()
+  WHERE (status='submitted' AND claimed_at<now()-interval '3 minutes')
+     OR (status='processing' AND submitted_at<now()-interval '20 minutes')
+  RETURNING order_id
+ )
+ UPDATE public.tv_live_retail_orders SET status='review' WHERE status='paid' AND id IN(SELECT order_id FROM expired);
  IF EXISTS(SELECT 1 FROM public.tv_live_supplier_components WHERE status IN('submitted','review')) THEN RETURN NULL; END IF;
  IF EXISTS(SELECT 1 FROM public.tv_real_pilot_orders WHERE status IN('queued','processing')) THEN RETURN NULL; END IF;
  SELECT * INTO c FROM public.tv_live_supplier_components WHERE status='processing' ORDER BY updated_at LIMIT 1;
@@ -65,6 +70,7 @@ BEGIN
  ELSE
   SELECT q.* INTO c FROM public.tv_live_supplier_components q JOIN public.tv_live_retail_orders o ON o.id=q.order_id
   WHERE q.status='pending' AND o.status='paid' AND o.holder_verified_at IS NOT NULL
+  AND public.tv_live_can_sell(o.org_id,'retail',o.product_slug)
   ORDER BY o.created_at,q.slug LIMIT 1;
   IF NOT FOUND THEN RETURN NULL; END IF;
   action:='submit';
@@ -119,4 +125,21 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.tv_live_supplier_init(uuid,jsonb),public.tv_live_supplier_claim(),public.tv_live_supplier_finish(uuid,text,uuid,text,text,jsonb,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.tv_live_supplier_init(uuid,jsonb),public.tv_live_supplier_claim(),public.tv_live_supplier_finish(uuid,text,uuid,text,text,jsonb,text) TO service_role;
+-- Prevent the pilot from racing with the commercial supplier queue.
+-- The existing pilot RPC already acquires this transaction lock before INSERT.
+CREATE FUNCTION public.tv_live_supplier_pilot_guard() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+BEGIN
+ IF NEW.status IN('queued','processing') THEN
+  PERFORM pg_advisory_xact_lock(20261214,910);
+  IF EXISTS(SELECT 1 FROM public.tv_live_supplier_components WHERE status IN('submitted','processing','review')) THEN
+   RAISE EXCEPTION 'fila comercial exige conciliação antes de novo piloto';
+  END IF;
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER tv_live_supplier_pilot_guard BEFORE INSERT ON public.tv_real_pilot_orders
+ FOR EACH ROW EXECUTE FUNCTION public.tv_live_supplier_pilot_guard();
+REVOKE ALL ON FUNCTION public.tv_live_supplier_pilot_guard() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.tv_live_supplier_pilot_guard() TO service_role;
 COMMIT;
