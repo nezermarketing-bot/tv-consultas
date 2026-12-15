@@ -52,9 +52,8 @@ export async function advanceLiveSupplier(queue: LiveQueue, provider: ProviderAd
   try {
     if (claim.action === "submit") {
       if (claim.protocol !== null) {
-        await queue.finish(claim, review(claim.protocol, "invalid_submission_claim"));
-        return true;
-      }
+        outcome = review(claim.protocol, "invalid_submission_claim");
+      } else {
       const [catalog, balance] = await Promise.all([provider.listProducts(), provider.getBalance()]);
       if (!catalog.ok || !balance.ok || catalog.data.filter(p => p.slug === claim.slug && p.documentos.includes("cpf") && p.precoCentavos === claim.cost).length !== 1 || balance.data.saldoCentavos < claim.cost) {
         // Conservatively hold for review instead of reissuing an already durable submission claim.
@@ -62,6 +61,7 @@ export async function advanceLiveSupplier(queue: LiveQueue, provider: ProviderAd
       } else {
         const r = await provider.submit({ produto: claim.slug, documento: claim.document, finalidade: "analise_credito", autorizacao: true, permitirRepetida: false });
         outcome = r.ok ? classifyLiveResult(r.data, claim) : review(null, "submit_unconfirmed");
+      }
       }
     } else if (claim.protocol) {
       const r = await provider.getConsultation(claim.protocol);
