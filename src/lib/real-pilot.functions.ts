@@ -10,7 +10,7 @@ async function owner(userId:string){
  return a;
 }
 const id=z.object({id:z.string().uuid()}).strict();
-export const startRealPilot=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>z.object({slug:z.enum(["diagnostico-seis-bases","rating"]),document:z.string().max(20),authorizationRef:z.string().trim().min(10).max(200),attempt:z.string().uuid(),expectedCost:z.number().int().min(1).max(100000),confirmRealCharge:z.literal(true),confirmAuthorization:z.literal(true)}).strict().parse(d)).handler(async({data,context})=>{
+export const startRealPilot=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>z.object({slug:z.enum(["diagnostico-seis-bases","rating","spc-brasil","boa-vista","quod","cenprot","cadin"]),document:z.string().max(20),authorizationRef:z.string().trim().min(10).max(200),attempt:z.string().uuid(),expectedCost:z.number().int().min(1).max(100000),confirmRealCharge:z.literal(true),confirmAuthorization:z.literal(true)}).strict().parse(d)).handler(async({data,context})=>{
  const a=await owner(context.userId);
  return (await import("./real-pilot.server")).beginRealPilot(a,data);
 });
