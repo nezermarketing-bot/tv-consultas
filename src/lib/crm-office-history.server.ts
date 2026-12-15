@@ -6,7 +6,7 @@ const CRM_ORG="f8fe3549-4229-4de7-b363-9f4a34a284fd";
 /** Resolve the existing, independently confirmed local administrator.
  * No automatic creation or account reassignment; ambiguity denies access.
  */
-async function resolveOfficeOwner(identity:string){
+export async function resolveOfficeOwner(identity:string){
  const db=await admin();
  const {data:org,error:orgError}=await db.from("orgs").select("id").eq("slug","tvbancario").single();
  if(orgError||!org)throw Error("Organização indisponível.");
