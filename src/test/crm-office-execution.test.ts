@@ -8,7 +8,7 @@ import {beginRealPilot,advanceRealPilot,realPilotStatus} from "@/lib/real-pilot.
 vi.mock("@/lib/crm-office-history.server",()=>({resolveOfficeOwner:vi.fn()}));
 vi.mock("@/lib/actor.server",()=>({admin:vi.fn()}));
 vi.mock("@/lib/real-pilot.server",()=>({beginRealPilot:vi.fn(),advanceRealPilot:vi.fn(),realPilotStatus:vi.fn()}));
-const org="f8fe3549-4229-4de7-b363-9f4a34a284fd",actor="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222",owner={orgId:org,userId:actor};
+const org="f8fe3549-4229-4de7-b363-9f4a34a284fd",actor="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222",owner={orgId:org,userId:actor,crmActorId:actor,crmAdmin:false};
 const secret="fixture-not-a-real-secret-012345678901234567890123456789";
 const intent={slug:"quod",document:"00000000001",authorizationRef:"fixture only",attempt:id,expectedCost:200,confirmRealCharge:true,confirmAuthorization:true};
 const url="https://consultas.tvbancario.com.br/api/crm-office/start";
