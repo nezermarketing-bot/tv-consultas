@@ -1257,6 +1257,105 @@ export type Database = {
           },
         ]
       }
+      tv_real_pilot_components: {
+        Row: {
+          cost_cents: number
+          order_id: string
+          protocol: string | null
+          result: Json | null
+          slug: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cost_cents: number
+          order_id: string
+          protocol?: string | null
+          result?: Json | null
+          slug: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cost_cents?: number
+          order_id?: string
+          protocol?: string | null
+          result?: Json | null
+          slug?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_real_pilot_components_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "tv_real_pilot_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tv_real_pilot_orders: {
+        Row: {
+          actor_id: string
+          attempt: string
+          authorization_ref: string
+          completed_at: string | null
+          cost_cents: number
+          created_at: string
+          document_canonical: string | null
+          document_masked: string
+          document_type: string
+          id: string
+          org_id: string
+          retention_until: string | null
+          slug: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          attempt: string
+          authorization_ref: string
+          completed_at?: string | null
+          cost_cents: number
+          created_at?: string
+          document_canonical?: string | null
+          document_masked: string
+          document_type: string
+          id?: string
+          org_id: string
+          retention_until?: string | null
+          slug: string
+          status?: string
+        }
+        Update: {
+          actor_id?: string
+          attempt?: string
+          authorization_ref?: string
+          completed_at?: string | null
+          cost_cents?: number
+          created_at?: string
+          document_canonical?: string | null
+          document_masked?: string
+          document_type?: string
+          id?: string
+          org_id?: string
+          retention_until?: string | null
+          slug?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_real_pilot_orders_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wallet_accounts: {
         Row: {
           balance_cents: number
@@ -1587,6 +1686,41 @@ export type Database = {
           _name: string
         }
         Returns: Json
+      }
+      tv_real_pilot_assert_admin: {
+        Args: { _actor: string; _org: string }
+        Returns: undefined
+      }
+      tv_real_pilot_begin: {
+        Args: {
+          _actor: string
+          _attempt: string
+          _auth: string
+          _cost: number
+          _doc: string
+          _items: Json
+          _mask: string
+          _org: string
+          _slug: string
+          _type: string
+        }
+        Returns: string
+      }
+      tv_real_pilot_claim: {
+        Args: { _actor: string; _id: string; _org: string }
+        Returns: Json
+      }
+      tv_real_pilot_save: {
+        Args: {
+          _actor: string
+          _id: string
+          _org: string
+          _protocol: string
+          _result: Json
+          _slug: string
+          _status: string
+        }
+        Returns: undefined
       }
       tv_retail_begin: {
         Args: {
