@@ -41,6 +41,23 @@ describe("Office execution bridge, no real provider calls",()=>{
   expect((await receiveOfficeOperation(replay,"start")).status).toBe(403);
   expect(beginRealPilot).toHaveBeenCalledTimes(1);
  });
+ it("opens a historical order using signed identifier without body or purchase",async()=>{
+  const report={product:"D6 — Diagnóstico Completo de 6 Bases",titular:"Fixture",document:"***.000.000-**",protocol:id,purpose:"Análise de crédito autorizada",date:"14/12/2026",test:false,status:"success",verdict:null,score:null,indicators:[],tables:[],diagnostic:[]};
+  vi.mocked(realPilotStatus).mockResolvedValue({id,product:report.product,status:"completed",costCents:1643,items:[],report} as never);
+  const token=await signBridge({...freshClaim("crm","consultas","office-status",actor,org),officeAccess:"staff",payloadHash:await officePayloadHash(JSON.stringify({id}))});
+  const lookup=(value:string)=>new Request("https://consultas.tvbancario.com.br/api/crm-office/status",{method:"POST",headers:{"X-TV-Office-Assertion":token,"X-TV-Office-Order":value}});
+  const wrong=await receiveOfficeOperation(lookup(actor),"status");
+  expect(wrong.status).toBe(403);
+  expect(wrong.headers.get("X-TV-Office-Denial")).toBe("payload");
+  expect(realPilotStatus).not.toHaveBeenCalled();
+  const response=await receiveOfficeOperation(lookup(id),"status");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ok:true,order:{id,status:"completed",report}});
+  expect(realPilotStatus).toHaveBeenCalledWith(owner,id);
+  expect(beginRealPilot).not.toHaveBeenCalled();
+  expect(advanceRealPilot).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+ });
  it("never advances a purchase on a read-only status request",async()=>{
   vi.mocked(realPilotStatus).mockResolvedValue({id,product:"QUOD",status:"completed",costCents:200,items:[],report:null});
   const r=await receiveOfficeOperation(await request({id},"office-status"),"status");
