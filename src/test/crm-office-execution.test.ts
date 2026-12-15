@@ -1,6 +1,6 @@
 import {webcrypto} from "node:crypto";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {freshClaim,signBridge,officePayloadHash,officeIdentityProof} from "@/lib/crm-bridge.server";
+import {freshClaim,signBridge,officePayloadHash} from "@/lib/crm-bridge.server";
 import {receiveOfficeOperation} from "@/lib/crm-office-execution.server";
 import {resolveOfficeOwner} from "@/lib/crm-office-history.server";
 import {admin} from "@/lib/actor.server";
@@ -14,7 +14,7 @@ const intent={slug:"quod",document:"00000000001",authorizationRef:"fixture only"
 const url="https://consultas.tvbancario.com.br/api/crm-office/start";
 const rpc=vi.fn();
 async function request(body:unknown,purpose:"office-start"|"office-progress"|"office-status"="office-start",signedBody:unknown=body){
- const raw=JSON.stringify(body),token=await signBridge({...freshClaim("crm","consultas",purpose,actor,org),identity:await officeIdentityProof("fixture@example.invalid"),payloadHash:await officePayloadHash(JSON.stringify(signedBody))});
+ const raw=JSON.stringify(body),token=await signBridge({...freshClaim("crm","consultas",purpose,actor,org),officeAccess:"staff",payloadHash:await officePayloadHash(JSON.stringify(signedBody))});
  return new Request(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:raw});
 }
 beforeEach(()=>{
