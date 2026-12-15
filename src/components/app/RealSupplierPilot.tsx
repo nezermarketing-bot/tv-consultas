@@ -13,15 +13,17 @@ import {downloadInstitutionalReport} from "@/lib/institutional-report-download";
 import {GROUP_LOGO_DATA_URL} from "@/lib/group-brand";
 import {startRealPilot,getRealPilot,progressRealPilot,listRealPilots} from "@/lib/real-pilot.functions";
 type Group={costCents:number|null;documents:string[];sufficientBalance:boolean;missing:string[]};
-type Quote={d6:Group;rating:Group};
+type Slug="diagnostico-seis-bases"|"rating"|"spc-brasil"|"boa-vista"|"quod"|"cenprot"|"cadin";
+type Quote={d6:Group;rating:Group;individual?:Array<Group&{slug:Slug;name:string}>};
+const names:Record<Slug,string>={"diagnostico-seis-bases":"D6 — seis bases",rating:"Rating","spc-brasil":"SPC/Serasa","boa-vista":"SCPC / Boa Vista",quod:"QUOD",cenprot:"CENPROT",cadin:"CADIN"};
 const labels:Record<string,string>={queued:"Aguardando envio",processing:"Consultando fornecedor",completed:"Relatório real disponível",review:"Revisão obrigatória",pending:"Aguardando",submitted:"Enviada",success:"Concluída",no_records:"Nada consta",failed:"Falhou",ambiguous:"A confirmar"};
 export function RealSupplierPilot({quote}:{quote:Quote|null}){
  const qc=useQueryClient(),start=useServerFn(startRealPilot),get=useServerFn(getRealPilot),advance=useServerFn(progressRealPilot),list=useServerFn(listRealPilots);
  const history=useQuery({queryKey:["real-pilot-history"],queryFn:()=>list()});
- const [id,setId]=useState(""),[slug,setSlug]=useState<"diagnostico-seis-bases"|"rating">("diagnostico-seis-bases"),[doc,setDoc]=useState(""),[evidence,setEvidence]=useState(""),[auth,setAuth]=useState(false),[confirm,setConfirm]=useState(false),[attempt,setAttempt]=useState(()=>crypto.randomUUID());
+ const [id,setId]=useState(""),[slug,setSlug]=useState<Slug>("diagnostico-seis-bases"),[doc,setDoc]=useState(""),[evidence,setEvidence]=useState(""),[auth,setAuth]=useState(false),[confirm,setConfirm]=useState(false),[attempt,setAttempt]=useState(()=>crypto.randomUUID());
  const [running,setRunning]=useState(false),locked=useRef(false);
  const order=useQuery({queryKey:["real-pilot-order",id],queryFn:()=>get({data:{id}}),enabled:!!id});
- const group=slug==="rating"?quote?.rating:quote?.d6,parsed=parseDocument(doc);
+ const group=slug==="rating"?quote?.rating:slug==="diagnostico-seis-bases"?quote?.d6:quote?.individual?.find(p=>p.slug===slug),parsed=parseDocument(doc);
  const ready=!!(group?.sufficientBalance&&group.costCents&&parsed&&!isSandboxFixture(parsed.canonical)&&group.documents.includes(parsed.type)&&evidence.trim().length>=10&&auth&&confirm);
  const create=useMutation({mutationFn:()=>{if(!ready||!group?.costCents||!parsed)throw Error("Confira os dados.");return start({data:{slug,document:parsed.canonical,authorizationRef:evidence.trim(),attempt,expectedCost:group.costCents,confirmAuthorization:true,confirmRealCharge:true}});},onSuccess:r=>{setId(r.id);setDoc("");setEvidence("");setAuth(false);setConfirm(false);setRunning(true);void qc.invalidateQueries({queryKey:["real-pilot-history"]});},onError:e=>toast.error(e.message),onSettled:()=>{locked.current=false;}});
  const step=useMutation({mutationFn:()=>advance({data:{id}}),onSuccess:r=>{qc.setQueryData(["real-pilot-order",r.id],r);void qc.invalidateQueries({queryKey:["real-pilot-history"]});if(r.status==="completed"||r.status==="review")setRunning(false);},onError:e=>{setRunning(false);toast.error(e.message);}});
@@ -32,10 +34,10 @@ export function RealSupplierPilot({quote}:{quote:Quote|null}){
  },[id,running,order.data?.status]);
  const reset=()=>{setAttempt(crypto.randomUUID());setConfirm(false);};
  return <section className="mt-6 rounded-xl border border-gold/30 bg-card p-5 space-y-4">
- <h2 className="text-xl font-semibold">Homologação com dados reais — administrador</h2>
+ <h2 className="text-xl font-semibold">Central de consultas reais — administrador</h2>
  <p className="text-sm text-muted-foreground">Consulta comercial da Partner Hub, paga pelo saldo já abastecido do escritório. Não gera cobrança Stripe, crédito ao parceiro nem venda comercial. Utilize apenas documentos com autorização comprovável.</p>
  {!id&&<fieldset disabled={create.isPending} className="space-y-3">
- <div className="flex gap-2 flex-wrap"><Button variant={slug==="diagnostico-seis-bases"?"default":"outline"} onClick={()=>{setSlug("diagnostico-seis-bases");reset();}}>D6 — seis bases</Button><Button variant={slug==="rating"?"default":"outline"} onClick={()=>{setSlug("rating");reset();}}>Rating</Button></div>
+ <div className="flex gap-2 flex-wrap">{(["diagnostico-seis-bases","rating",...(quote?.individual?.map(p=>p.slug)??[])] as Slug[]).map(s=><Button key={s} variant={slug===s?"default":"outline"} onClick={()=>{setSlug(s);reset();}}>{names[s]}</Button>)}</div>
  <p className="text-sm">Custo real: {group?.costCents?formatCents(group.costCents):"Valide o fornecedor acima"} · {group?.sufficientBalance?"Saldo suficiente":"Saldo insuficiente ou não validado"}</p>
  <DocumentInput value={doc} onChange={v=>{setDoc(v);reset();}} label="CPF ou CNPJ autorizado"/>
  <label className="text-sm block">Referência do registro de autorização (não cole dados pessoais)<Input value={evidence} maxLength={200} onChange={e=>{setEvidence(e.target.value);reset();}} placeholder="Ex.: número de autorização interna"/></label>
@@ -52,6 +54,6 @@ export function RealSupplierPilot({quote}:{quote:Quote|null}){
  {order.data.status==="review"&&<p role="alert">Resultado ou cobrança não confirmados. Não reenvie. Conciliação manual necessária.</p>}
  {order.data.report&&<Button onClick={()=>{const r=order.data?.report;if(r)void downloadInstitutionalReport(r,GROUP_LOGO_DATA_URL,id).catch(()=>toast.error("Não foi possível gerar o PDF."));}}>Baixar PDF real</Button>}</>}
  </div>}
- {!id&&history.data?.length?<div className="space-y-2"><h3 className="font-semibold">Histórico de homologação real</h3>{history.data.map(o=><Button key={o.id} variant="outline" className="mr-2" onClick={()=>{setId(o.id);setRunning(false);}}>{o.slug==="rating"?"Rating":"D6"} · {labels[o.status]} · {formatCents(o.cost_cents)}</Button>)}</div>:null}
+ {!id&&history.data?.length?<div className="space-y-2"><h3 className="font-semibold">Histórico de consultas reais</h3>{history.data.map(o=><Button key={o.id} variant="outline" className="mr-2" onClick={()=>{setId(o.id);setRunning(false);}}>{names[o.slug]} · {labels[o.status]} · {formatCents(o.cost_cents)}</Button>)}</div>:null}
  </section>;
 }
