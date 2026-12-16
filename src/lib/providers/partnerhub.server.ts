@@ -1,6 +1,8 @@
 // Adapter Partner Hub — SERVER ONLY. Nunca importar em componentes.
 // A chave nunca é logada, retornada ou enviada a URLs que não sejam o base fixo.
 import { z } from "zod";
+import {parseCreatedRecharge,parseRechargeStatus} from "./partnerhub-recharge";
+import {rechargeAmount,rechargeId,type RechargeResult} from "../partnerhub-recharge-contract";
 import type { Environment, ProviderAdapter, ProviderCall, ProviderConsultation, ProviderProduct, SubmitInput } from "./types";
 
 export const PARTNER_HUB_BASE = "https://partnerhubsolucoes.com.br/api/v1";
@@ -23,8 +25,9 @@ export function resolveApiKey(env: Environment, source: Record<string, string | 
   return key;
 }
 
-export function buildUrl(path: "/produtos" | "/saldo" | "/consultas" | { consulta: string; pdf?: boolean } | { pagina: number }): string {
+export function buildUrl(path: "/produtos" | "/saldo" | "/consultas" | { consulta: string; pdf?: boolean } | { pagina: number } | "/recargas" | { recarga: number }): string {
   if (typeof path === "string") return PARTNER_HUB_BASE + path;
+  if ("recarga" in path) return PARTNER_HUB_BASE+"/recargas/"+rechargeId.parse(path.recarga);
   if ("pagina" in path) {
     const p = Math.max(1, Math.min(10_000, Math.trunc(path.pagina)));
     return `${PARTNER_HUB_BASE}/consultas?pagina=${p}`;
@@ -109,7 +112,7 @@ export interface AdapterDeps {
   timeoutMs?: number;
 }
 
-export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}): ProviderAdapter {
+export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}): ProviderAdapter & {createRecharge(amount:number):Promise<ProviderCall<RechargeResult>>;getRecharge(id:number,amount:number):Promise<ProviderCall<RechargeResult>>} {
   const expectedTest = apiKey.startsWith("phk_teste_");
   const doFetch = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
@@ -173,6 +176,17 @@ export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}):
     supportsAlphanumericCnpj: false,
     listProducts: () => json(buildUrl("/produtos"), { method: "GET" }, (j) => productsSchema.parse(j).produtos.map<ProviderProduct>((p) => ({ ...p, categoria: p.categoria ?? null, descricao: p.descricao ?? null })), 2),
     getBalance: () => json(buildUrl("/saldo"), { method: "GET" }, (j) => z.object({ saldoCentavos: z.number().int() }).parse(j), 2),
+    // Recharge is confined to the confirmed commercial key and API balance.
+    createRecharge: (amount:number) => {
+      if(expectedTest)throw Error("Recarga comercial exige chave de produção.");
+      const valorCentavos=rechargeAmount.parse(amount);
+      return json(buildUrl("/recargas"),{method:"POST",body:JSON.stringify({valorCentavos})},(j,status)=>parseCreatedRecharge(j,status,valorCentavos),0);
+    },
+    getRecharge: (id:number,amount:number) => {
+      if(expectedTest)throw Error("Recarga comercial exige chave de produção.");
+      const recarga=rechargeId.parse(id),valorCentavos=rechargeAmount.parse(amount);
+      return json(buildUrl({recarga}),{method:"GET"},(j,status)=>parseRechargeStatus(j,status,recarga,valorCentavos),0);
+    },
     // POST: zero retries automáticos (API sem idempotency key).
     submit: (input: SubmitInput) => json(buildUrl("/consultas"), { method: "POST", body: JSON.stringify(input) }, (j, status) => {
       const c = toConsultation(j, expectedTest, status);

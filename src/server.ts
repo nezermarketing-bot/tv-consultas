@@ -60,6 +60,10 @@ export default {
         const {receiveOfficeOperation}=await import("./lib/crm-office-execution.server");
         return receiveOfficeOperation(request,officePath.endsWith("/start")?"start":officePath.endsWith("/status")?"status":"progress");
       }
+      if(officePath==="/api/crm-office/recharge-create"||officePath==="/api/crm-office/recharge-status"){
+        const {receiveOfficeRecharge}=await import("./lib/crm-office-recharge.server");
+        return receiveOfficeRecharge(request,officePath.endsWith("-create")?"create":"status");
+      }
       if(new URL(request.url).pathname==="/api/crm-office/history"){const {receiveOfficeHistory}=await import("./lib/crm-office-history.server");return receiveOfficeHistory(request);}
       if(new URL(request.url).pathname==="/api/crm-office/overview"){const {receiveOfficeOverview}=await import("./lib/crm-office-overview.server");return receiveOfficeOverview(request);}
       if(new URL(request.url).pathname==="/api/crm-sso/exchange"){const {exchangeCrmAssertion}=await import("./lib/crm-sso.server");return exchangeCrmAssertion(request);}
