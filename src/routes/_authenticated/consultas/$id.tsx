@@ -80,7 +80,7 @@ function Detalhe() {
           {r.environment === "test" && <SandboxBadge />}
           {["processing", "ambiguous", "reconciliation_required"].includes(r.status) && (r.provider_protocol||q.data.bundle) && <Button variant="outline" onClick={() => upd.mutate()} disabled={upd.isPending}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>}
           {["success", "no_records"].includes(r.status) && q.data.canViewResult && <>
-            <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={() => branded.mutate()} disabled={branded.isPending || !result}><FileDown className="mr-1 h-4 w-4" />{branded.isPending ? "Gerando relatório…" : "Baixar relatório PDF"}</Button>
+            <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={() => branded.mutate()} disabled={branded.isPending || !result}><FileDown className="mr-1 h-4 w-4" />{branded.isPending ? "Gerando relatório…" : "Baixar relatório"}</Button>
             {me.role === "admin" && !q.data.bundle && <Button variant="outline" onClick={() => dl.mutate()} disabled={dl.isPending}>Original da fonte</Button>}
           </>}
           <Button asChild variant="ghost"><Link to="/consultas" search={{ page: 1 }}>Voltar</Link></Button>
