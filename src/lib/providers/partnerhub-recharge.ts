@@ -9,6 +9,8 @@ const providerPix=z.object({
  qrCodeBase64:z.unknown().optional(),
  expiraEm:z.string().datetime({offset:true}),
 }).transform(p=>{
+ // Raw markup is not a supported image format and must never be accepted.
+ if(typeof p.qrCodeBase64==="string"&&p.qrCodeBase64.trim().startsWith("<"))throw Error("Imagem Pix inválida.");
  const candidate=typeof p.qrCodeBase64==="string"?p.qrCodeBase64.trim().replace(/^data:image\/png;base64,/i,""):undefined;
  const qrCodeBase64=candidate&&candidate.length<=1_000_000&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(candidate)?candidate:undefined;
  return pixPayload.parse({copiaCola:p.copiaCola,expiraEm:p.expiraEm,...(qrCodeBase64?{qrCodeBase64}:{})});
