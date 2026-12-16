@@ -1,7 +1,8 @@
 import { buildInstitutionalPdf, type ReportInput } from "./institutional-report";
 import { prepareReportLogo } from "./report-logo";
+import { institutionalReportFilename } from "./report-filename";
 
-export async function downloadInstitutionalReport(report: ReportInput, logoDataUrl: string, id: string) {
+export async function downloadInstitutionalReport(report: ReportInput, logoDataUrl: string, _id: string) {
   const img = new Image();
   await new Promise<void>((resolve,reject)=>{
     img.onload=()=>resolve();
@@ -22,7 +23,7 @@ export async function downloadInstitutionalReport(report: ReportInput, logoDataU
   const url=URL.createObjectURL(blob);
   const anchor=document.createElement("a");
   anchor.href=url;
-  anchor.download="Thiago-Vieira-Relatorio-"+id+".pdf";
+  anchor.download=institutionalReportFilename(report);
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
