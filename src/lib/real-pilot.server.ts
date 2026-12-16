@@ -46,7 +46,7 @@ export function exactQuote(products:readonly ProviderProduct[],slug:Order["slug"
   return {slug:s,cost:p.precoCentavos};
  });
 }
-/** Shared supplier-account reserve; missing migration or invalid response fails closed. */
+/** Review exposure for reconciliation only; missing migration or invalid response fails closed. */
 export async function officeReviewExposure(){
  const db=await admin(),{data,error}=await db.rpc("tv_office_review_exposure" as never);
  if(error)throw Error("Controle de exposição do fornecedor indisponível.");
@@ -61,7 +61,9 @@ export async function beginRealPilot(a:Owner,input:{slug:Order["slug"];document:
  if(!catalog.ok||!balance.ok)throw Error("Não foi possível confirmar catálogo e saldo comercial.");
  const items=exactQuote(catalog.data,input.slug,doc.type),cost=items.reduce((n,p)=>n+p.cost,0);
  if(cost!==input.expectedCost)throw Error("Custo atualizado. Valide novamente antes de confirmar.");
- if(balance.data.saldoCentavos<cost+await officeReviewExposure())throw Error("Saldo da API comercial insuficiente. Abasteça a Partner Hub.");
+ // Check review infrastructure, not a financial reserve. The provider balance is authoritative.
+ await officeReviewExposure();
+ if(balance.data.saldoCentavos<cost)throw Error("Saldo da API comercial insuficiente. Abasteça a Partner Hub.");
  const id=uuid.parse(await rpc(a,a.crmActorId?"tv_office_begin_for_crm":"tv_real_pilot_begin",{...(a.crmActorId?{_crm_actor:a.crmActorId}:{}),_attempt:input.attempt,_slug:input.slug,_doc:doc.canonical,_mask:doc.masked,_type:doc.type,_auth:input.authorizationRef,_cost:cost,_items:items}));
  return {id};
 }
@@ -100,7 +102,8 @@ export async function advanceRealPilot(a:Owner,id:string){
   if(remaining.length){
    const [catalog,balance]=await Promise.all([provider.listProducts(),provider.getBalance()]);
    if(!catalog.ok||!balance.ok)throw Error("Fornecedor indisponível; nenhuma nova consulta enviada.");
-   if(remaining.some(r=>catalog.data.filter(p=>p.slug===r.slug&&p.documentos.includes(o.document_type)&&p.precoCentavos===r.cost_cents).length!==1)||balance.data.saldoCentavos<remaining.reduce((n,r)=>n+r.cost_cents,0)+await officeReviewExposure())throw Error("Saldo ou custo alterado. Nenhuma nova consulta enviada.");
+   await officeReviewExposure();
+   if(remaining.some(r=>catalog.data.filter(p=>p.slug===r.slug&&p.documentos.includes(o.document_type)&&p.precoCentavos===r.cost_cents).length!==1)||balance.data.saldoCentavos<remaining.reduce((n,r)=>n+r.cost_cents,0))throw Error("Saldo ou custo alterado. Nenhuma nova consulta enviada.");
   }
   const claimed=await rpc(a,"tv_real_pilot_claim",{_id:id});
   if(claimed){

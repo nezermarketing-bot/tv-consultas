@@ -16,7 +16,7 @@ beforeEach(()=>{
  vi.stubGlobal("crypto",webcrypto);
  vi.mocked(officeReviewExposure).mockResolvedValue(2200);
  vi.stubEnv("TV_CONSULTAS_CRM_SSO_SECRET",secret);
- vi.mocked(readProductionPreflight).mockResolvedValue({ok:true,keyStatus:"configurada",balanceCents:4000,d6:group,rating:{...group,costCents:2200},individual:D6_MEMBERS.map(p=>({...p,...group,costCents:200})),executionEnabled:false});
+ vi.mocked(readProductionPreflight).mockResolvedValue({ok:true,keyStatus:"configurada",balanceCents:2857,d6:group,rating:{...group,costCents:2200},individual:D6_MEMBERS.map(p=>({...p,...group,costCents:200})),executionEnabled:false});
 });
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.clearAllMocks();});
 function request(token:string,method="POST",address=url){return new Request(address,{method,headers:{Authorization:"Bearer "+token}});}
@@ -41,10 +41,19 @@ describe("CRM native office read-only endpoint",()=>{
   const data=await r.json();
   expect(Object.keys(data).sort()).toEqual(["balanceCents","executionEnabled","ok","products","reviewExposureCents"]);
   expect(data.executionEnabled).toBe(true);
-  expect(data.reviewExposureCents).toBe(2200);
+  expect(data.balanceCents).toBe(2857);
+  expect(data.reviewExposureCents).toBe(0);
   expect(data.products).toHaveLength(7);
-  expect(data.products.find((p:{slug:string})=>p.slug==="rating").sufficientBalance).toBe(false);
+  expect(data.products.find((p:{slug:string})=>p.slug==="rating").sufficientBalance).toBe(true);
+  expect(data.products.every((p:{sufficientBalance:boolean})=>p.sufficientBalance)).toBe(true);
   expect(readProductionPreflight).toHaveBeenCalledTimes(1);
+ });
+ it.each([2200,2199])("uses only the actual provider balance (%i cents)",async(balanceCents)=>{
+  vi.mocked(readProductionPreflight).mockResolvedValueOnce({ok:true,keyStatus:"configurada",balanceCents,d6:group,rating:{...group,costCents:2200},individual:D6_MEMBERS.map(p=>({...p,...group,costCents:200})),executionEnabled:false});
+  const token=await signBridge({...freshClaim("crm","consultas","office-overview",actor,org),officeAccess:"staff"});
+  const data=await (await receiveOfficeOverview(request(token))).json();
+  expect(data.products.find((p:{slug:string})=>p.slug==="rating").sufficientBalance).toBe(balanceCents>=2200);
+  expect(data.products.find((p:{slug:string})=>p.slug==="diagnostico-seis-bases").sufficientBalance).toBe(true);
  });
  it("disables purchases when migration is absent",async()=>{
   vi.mocked(officeReviewExposure).mockRejectedValueOnce(Error("missing migration"));
