@@ -41,6 +41,14 @@ describe("Office execution bridge, no real provider calls",()=>{
   expect((await receiveOfficeOperation(replay,"start")).status).toBe(403);
   expect(beginRealPilot).toHaveBeenCalledTimes(1);
  });
+ it.each([["OFFICE_START_REVIEW","start-review"],["OFFICE_START_RECENT","start-recent"],["OFFICE_START_ACTIVE","start-active"],["OFFICE_START_REJECTED","start-rejected"],["timeout","operation"]])("reports confirmed refusal separately from uncertainty (%s)",async(reason,denial)=>{
+  vi.mocked(beginRealPilot).mockRejectedValueOnce(Error(reason));
+  const r=await receiveOfficeOperation(await request(intent),"start");
+  expect(r.status).toBe(409);
+  expect(r.headers.get("X-TV-Office-Denial")).toBe(denial);
+  expect(await r.json()).toEqual({ok:false});
+  expect(advanceRealPilot).not.toHaveBeenCalled();
+ });
  it("opens a historical order using signed identifier without body or purchase",async()=>{
   const report={product:"D6 — Diagnóstico Completo de 6 Bases",titular:"Fixture",document:"***.000.000-**",protocol:id,purpose:"Análise de crédito autorizada",date:"14/12/2026",test:false,status:"success",verdict:null,score:null,indicators:[],tables:[],diagnostic:[]};
   vi.mocked(realPilotStatus).mockResolvedValue({id,product:report.product,status:"completed",costCents:1643,items:[],report} as never);

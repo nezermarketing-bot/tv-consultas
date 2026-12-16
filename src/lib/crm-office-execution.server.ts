@@ -50,5 +50,10 @@ export async function receiveOfficeOperation(request:Request,operation:Operation
   if(operation==="start"&&"slug" in data)return reply(200,{ok:true,...await beginRealPilot(owner,data)});
   if(operation==="progress"&&"id" in data)return reply(200,{ok:true,order:await advanceRealPilot(owner,data.id)});
   return reply(400,{ok:false});
- }catch{return Response.json({ok:false},{status:409,headers:{"Cache-Control":"private, no-store","X-TV-Office-Denial":operation==="status"?"order-read":"operation"}});}
+ }catch(error){
+  // Only allowlisted, confirmed start rejections may unlock the user's intent.
+  const reason=error instanceof Error?error.message:"";
+  const denial=operation==="status"?"order-read":operation==="start"&&reason==="OFFICE_START_REVIEW"?"start-review":operation==="start"&&reason==="OFFICE_START_RECENT"?"start-recent":operation==="start"&&reason==="OFFICE_START_ACTIVE"?"start-active":operation==="start"&&reason==="OFFICE_START_REJECTED"?"start-rejected":"operation";
+  return Response.json({ok:false},{status:409,headers:{"Cache-Control":"private, no-store","X-TV-Office-Denial":denial}});
+ }
 }

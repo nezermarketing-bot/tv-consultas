@@ -22,7 +22,14 @@ function adapter(){
 }
 async function rpc(a:Owner,name:string,args:Record<string,unknown>){
  const db=await admin(),{data,error}=await db.rpc(name as never,{_org:a.orgId,_actor:a.userId,...args} as never);
- if(error)throw Error("Operação não confirmada. Consulte o pedido existente antes de repetir.");
+ if(error){
+  // A business exception raised by the start RPC is a definite rollback, unlike a timeout.
+  if(name==="tv_office_begin_for_crm"&&error.code==="P0001"){
+   const message=error.message.toLowerCase();
+   throw Error(message.includes("revisão")?"OFFICE_START_REVIEW":message.includes("recente")?"OFFICE_START_RECENT":/ativa|ativo|processamento|andamento/.test(message)?"OFFICE_START_ACTIVE":"OFFICE_START_REJECTED");
+  }
+  throw Error("Operação não confirmada. Consulte o pedido existente antes de repetir.");
+ }
  return data;
 }
 async function load(a:Owner,id:string){
