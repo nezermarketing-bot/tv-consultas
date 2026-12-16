@@ -163,7 +163,8 @@ export function createPartnerHubAdapter(apiKey: string, deps: AdapterDeps = {}):
       if (r.res.status >= 200 && r.res.status < 300) {
         try {
           return { ok: true, status: r.res.status, data: parse(await r.res.json(), r.res.status), retryAfter };
-        } catch {
+        } catch (e) {
+          if(url.includes("/recargas"))console.warn("[TV Pix] Resposta não validada",r.res.status,e instanceof z.ZodError?e.issues.map(i=>i.path.map(String).join(".")).slice(0,12):"contrato");
           return { ok: false, status: r.res.status, error: "Resposta do fornecedor em formato inesperado", retryAfter };
         }
       }
