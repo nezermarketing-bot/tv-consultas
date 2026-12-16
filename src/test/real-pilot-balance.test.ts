@@ -31,6 +31,11 @@ describe("office uses the full confirmed supplier balance",()=>{
   expect(rpc).toHaveBeenCalledWith("tv_office_begin_for_crm",expect.objectContaining({_cost:2200}));
   expect(submit).not.toHaveBeenCalled();
  });
+ it.each([["P0001","Documento com consulta em revisão; não reenviar","OFFICE_START_REVIEW"],["P0001","consulta recente; verifique histórico","OFFICE_START_RECENT"],["P0001","Consulta em andamento","OFFICE_START_ACTIVE"],["P0001","intenção divergente","OFFICE_START_REJECTED"],["08006","network","Operação não confirmada"]])("distinguishes DB rollback from transport uncertainty (%s, %s)",async(code,message,expected)=>{
+  rpc.mockResolvedValueOnce({data:0,error:null}).mockResolvedValueOnce({data:null,error:{code,message}});
+  await expect(beginRealPilot(owner,input)).rejects.toThrow(expected);
+  expect(submit).not.toHaveBeenCalled();
+ });
  it("rejects an order exceeding actual balance",async()=>{
   getBalance.mockResolvedValueOnce({ok:true,data:{saldoCentavos:2199}});
   await expect(beginRealPilot(owner,input)).rejects.toThrow("Saldo da API comercial insuficiente");
