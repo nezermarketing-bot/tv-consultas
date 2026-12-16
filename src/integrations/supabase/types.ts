@@ -1844,6 +1844,7 @@ export type Database = {
           completed_at: string | null
           cost_cents: number
           created_at: string
+          crm_actor_id: string | null
           document_canonical: string | null
           document_masked: string
           document_type: string
@@ -1861,6 +1862,7 @@ export type Database = {
           completed_at?: string | null
           cost_cents: number
           created_at?: string
+          crm_actor_id?: string | null
           document_canonical?: string | null
           document_masked: string
           document_type: string
@@ -1877,6 +1879,7 @@ export type Database = {
           completed_at?: string | null
           cost_cents?: number
           created_at?: string
+          crm_actor_id?: string | null
           document_canonical?: string | null
           document_masked?: string
           document_type?: string
@@ -2339,6 +2342,26 @@ export type Database = {
       tv_live_usage_close: {
         Args: { _action: string; _id: string }
         Returns: Json
+      }
+      tv_office_begin_for_crm: {
+        Args: {
+          _actor: string
+          _attempt: string
+          _auth: string
+          _cost: number
+          _crm_actor: string
+          _doc: string
+          _items: Json
+          _mask: string
+          _org: string
+          _slug: string
+          _type: string
+        }
+        Returns: string
+      }
+      tv_office_review_exposure: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       tv_real_pilot_assert_admin: {
         Args: { _actor: string; _org: string }
